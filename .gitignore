@@ -1,0 +1,8 @@
+brands/*
+!brands/.gitkeep
+settings.json
+.cache/
+.runtime.json
+*.log
+.DS_Store
+/NS Design.app/

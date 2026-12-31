@@ -1,0 +1,10 @@
+#!/bin/sh
+# NS Design camera: photograph a local page so it can be compared with a reference.
+DIR="$(cd "$(dirname "$0")" && pwd -P)"
+SELF="$0"
+# Follow one level of symlink (the app links this file from a path without spaces).
+if [ -L "$SELF" ]; then
+  TARGET="$(readlink "$SELF")"
+  case "$TARGET" in /*) DIR="$(cd "$(dirname "$TARGET")" && pwd -P)" ;; esac
+fi
+exec "${NSD_NODE:-node}" "$DIR/shot.mjs" "$@"

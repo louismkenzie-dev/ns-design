@@ -1,0 +1,30 @@
+{
+  "name": "ns-design",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Turn the pictures you love into a mood board, a design system and a kit of interface parts. A local app that works with your own Claude Code or Codex.",
+  "type": "module",
+  "bin": {
+    "ns-design": "server.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/engine.test.mjs",
+    "demo": "node test/demo.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": [
+    "design-system",
+    "mood-board",
+    "design-tokens",
+    "branding",
+    "ui-kit",
+    "shadcn-ui",
+    "claude-code",
+    "codex",
+    "macos"
+  ]
+}

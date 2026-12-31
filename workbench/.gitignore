@@ -1,0 +1,9 @@
+node_modules/
+.tmp/
+skills/
+src/components/ui/*
+!src/components/ui/.gitkeep
+.installed.json
+src/hooks/*
+!src/hooks/.gitkeep
+src/lib/highlighter.tsx

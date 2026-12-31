@@ -1,0 +1,5 @@
+/* The workbench's own stylesheet. NS Design does not ship this: each brand brings its own
+   tokens (tokens.css, shadcn.css, tailwind.css). It exists so the shadcn tool has a file to point at. */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";

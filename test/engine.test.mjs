@@ -1,0 +1,458 @@
+// The whole workflow, start to finish, with a stand-in for Claude. Checks the app's own half of every step:
+// the prompt it sends, what it lets Claude use, how it checks the files that come back, and the export.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { startServer, seedBoard, hasWorkbench, APP } from './helpers.mjs';
+
+let api;
+let id;
+const argOf = (call, flag) => call.args[call.args.indexOf(flag) + 1];
+const last = () => api.fakeCalls().at(-1);
+const file = (rel) => path.join(api.dirs.brands, id, rel);
+
+before(async () => { api = await startServer(); });
+after(async () => { await api?.stop(); });
+
+test('the app starts, guards itself and reports its sources', async () => {
+  const state = await api.get('/api/state');
+  assert.equal(state.settings.model, 'claude-fable-5-2');
+  assert.equal(state.settings.effort, 'xhigh');
+  assert.deepEqual(state.settings.sources, { fontpool: true, shadcn: true, animate: true, cook: true });
+  assert.deepEqual(state.sources.list.map((s) => s.id), ['fontpool', 'shadcn', 'animate', 'cook']);
+  assert.equal(state.sources.stack, hasWorkbench ? 'react' : 'html');
+
+  const noToken = await fetch(`${api.url}/api/state`);
+  assert.equal(noToken.status, 403);
+  const badOrigin = await fetch(`${api.url}/api/state`, { headers: { 'x-nsd-token': api.token, Origin: 'https://example.com' } });
+  assert.equal(badOrigin.status, 403);
+
+  const doctor = await api.get('/api/doctor');
+  assert.equal(doctor.engines.active, 'claude', 'Claude is used first when both are here and none was picked');
+  assert.equal(doctor.engines.claude.ok, true);
+  assert.match(doctor.engines.claude.version, /Fake Claude/);
+  assert.equal(doctor.engines.claude.signedIn, true);
+  assert.equal(doctor.engines.codex.ok, true);
+  assert.equal(doctor.engines.codex.signedIn, true);
+});
+
+test('a brand is made and a board is saved', async () => {
+  id = (await api.post('/api/brands', { name: 'Test Brand', oneLiner: 'A calm app', platform: 'ios' })).id;
+  assert.equal(id, 'test-brand');
+  const early = await api.run(id, 'read-board');
+  assert.equal(early.status, 'refused');
+  assert.match(early.problems[0], /at least three pictures/);
+
+  const board = await seedBoard(api, id, 5, { clips: 2 });
+  assert.equal(board.items.length, 5);
+  assert.deepEqual(board.items.map((i) => i.n), [1, 2, 3, 4, 5]);
+  assert.match(fs.readFileSync(file('board/board.md'), 'utf8'), /Favourites \(these carry the most weight\): 1, 2/);
+
+  const escape = await api.call('PUT', `/api/brands/${id}/file?path=${encodeURIComponent('../x.png')}`, Buffer.from('nope'), { raw: true });
+  assert.equal(escape.status, 400);
+});
+
+test('reading the board uses Fontpool and seeds the picks', async () => {
+  const r = await api.run(id, 'read-board');
+  assert.equal(r.status, 'done', r.problems.join('\n'));
+  const call = last();
+  assert.equal(call.stage, 'read-board');
+  assert.equal(argOf(call, '--model'), 'claude-fable-5-2');
+  assert.equal(argOf(call, '--effort'), 'xhigh');
+  assert.ok(!argOf(call, '--allowedTools').includes('WebFetch'));
+  if (hasWorkbench) {
+    assert.match(call.prompt, /\*\*Fontpool is on\.\*\*/);
+    assert.ok(call.args.includes('--mcp-config'), 'Fontpool should be attached to the run');
+    assert.ok(!call.args.includes('--safe-mode'), 'safe mode would switch Fontpool off');
+    assert.ok(call.args.includes('--strict-mcp-config'));
+    assert.ok(argOf(call, '--allowedTools').includes('mcp__fontpool__install_font'));
+    const mcp = JSON.parse(fs.readFileSync(argOf(call, '--mcp-config'), 'utf8'));
+    assert.ok(fs.existsSync(mcp.mcpServers.fontpool.args[0]), 'the Fontpool server file should exist');
+  }
+  assert.ok(r.events.some((e) => e.t === 'tool' && /Taking in the whole board/.test(e.text)));
+
+  const b = await api.brand(id);
+  assert.equal(b.reading.headline.length > 10, true);
+  assert.equal(b.pull.colours.length, 7);
+  assert.ok(b.pull.colours.every((c) => c.keep && c.by === 'claude'));
+  assert.equal(b.pull.shape.pick, 'round');
+  assert.equal(b.pull.typefaces.length, 3);
+  if (hasWorkbench) {
+    assert.deepEqual(b.fonts.map((f) => f.family), ['Zodiak', 'Switzer', 'Gambarino']);
+    assert.equal(b.pull.typefaces[0].source, 'fontpool');
+  }
+  assert.equal(b.progress.moodboard, 'done');
+});
+
+test('a second reading never overrides what the person decided', async () => {
+  const b = await api.brand(id);
+  b.pull.colours[0].keep = false;
+  b.pull.shape = { ...b.pull.shape, pick: 'sharp', pinned: true };
+  await api.doc(id, 'system/pull.json', b.pull);
+  const r = await api.run(id, 'read-board');
+  assert.equal(r.status, 'done');
+  const again = await api.brand(id);
+  assert.equal(again.pull.colours.length, 7);
+  assert.equal(again.pull.colours[0].keep, false);
+  assert.equal(again.pull.shape.pick, 'sharp');
+});
+
+test('character: questions, answers, brief', async () => {
+  assert.equal((await api.run(id, 'character-questions')).status, 'done');
+  const refused = await api.run(id, 'character-write');
+  assert.equal(refused.status, 'refused');
+  await api.doc(id, 'brief/answers.json', { answers: { essence: { picks: ['Warm stillness'], text: '' }, moments: { picks: ['Home', 'Session', 'Wind-down'], text: '' }, never: { picks: ['Clinical', 'Loud'], text: '' } } });
+  const r = await api.run(id, 'character-write');
+  assert.equal(r.status, 'done', r.problems.join('\n'));
+  const b = await api.brand(id);
+  assert.equal(b.brief.essence, 'Warm stillness');
+  assert.deepEqual(b.screens.map((s) => s.id), ['home', 'session', 'wind-down']);
+});
+
+test('three takes, one chosen and refined', async () => {
+  const r = await api.run(id, 'takes');
+  assert.equal(r.status, 'done', r.problems.join('\n'));
+  let b = await api.brand(id);
+  assert.deepEqual(b.directions.map((d) => d.tier), ['classic', 'stretch', 'experiment']);
+  const page = await fetch(`${api.url}/b/${id}/directions/a/board.html`);
+  assert.match(page.headers.get('content-security-policy'), /sandbox allow-scripts/);
+  assert.match(page.headers.get('content-security-policy'), /default-src http:\/\/127\.0\.0\.1:\d+ http:\/\/localhost:\d+ data: blob:;/, 'a page may only load what this app serves');
+  assert.doesNotMatch(page.headers.get('content-security-policy'), /(default|script|img)-src[^;]*https:/);
+  assert.match(await page.text(), /nsd-frame\.js/);
+
+  assert.equal((await api.run(id, 'take-refine', { take: 'a' })).status, 'refused');
+  await api.doc(id, 'directions/chosen.json', { id: 'a' });
+  const refine = await api.run(id, 'take-refine', { take: 'a', note: 'Lighter gold.' });
+  assert.equal(refine.status, 'done');
+  assert.match(last().prompt, /> Lighter gold\./);
+  b = await api.brand(id);
+  assert.equal(b.chosen.id, 'a');
+});
+
+test('tokens are built, checked and written out in both sets of names', async () => {
+  const r = await api.run(id, 'tokens');
+  assert.equal(r.status, 'done', r.problems.join('\n'));
+  assert.match(last().prompt, /directions\/a\/direction\.json/);
+  const css = fs.readFileSync(file('tokens/tokens.css'), 'utf8');
+  assert.match(css, /--color-accent:/);
+  assert.match(css, /--primary:/);
+  if (hasWorkbench) assert.match(css, /@import url\("\.\.\/fonts\/fonts\.css"\)/);
+  assert.match(fs.readFileSync(file('tokens/tailwind.css'), 'utf8'), /@theme inline/);
+  const b = await api.brand(id);
+  assert.equal(b.tokenCheck.ok, true);
+  assert.equal(b.brand.tokensFrom, 'a');
+  assert.ok(b.tokenRows.length > 30);
+
+  const adj = await api.run(id, 'tokens-adjust', { note: 'Cooler gold.' });
+  assert.equal(adj.status, 'done');
+  assert.equal((await api.brand(id)).tokens.palette['gold-500'], '#E6C27A');
+
+  const bad = await api.call('PUT', `/api/brands/${id}/doc?path=tokens%2Ftokens.json`, { palette: {} });
+  assert.equal(bad.status, 422);
+});
+
+test('a broken result gets one repair turn', async () => {
+  api.setFlags({ break: 'kit-plan', corrupt: 'components/plan.json' });
+  const r = await api.run(id, 'kit-plan');
+  api.setFlags({});
+  assert.equal(r.status, 'done', r.problems.join('\n'));
+  assert.ok(r.events.some((e) => e.t === 'status' && /asking for a fix/.test(e.text)));
+  const repair = last();
+  assert.equal(repair.stage, '');
+  assert.equal(argOf(repair, '--resume'), 'fake-session-0001');
+  assert.match(repair.prompt, /not valid JSON/);
+  const b = await api.brand(id);
+  assert.deepEqual(b.parts.map((p) => p.id), ['button', 'slider', 'switch', 'card']);
+  assert.deepEqual(b.parts[0].clips, ['c00clipped']);
+});
+
+test('a part is built on shadcn/ui and Animate UI, then cooked', { skip: !hasWorkbench && 'the workbench is not installed' }, async () => {
+  const r = await api.run(id, 'component', { part: 'button' });
+  assert.equal(r.status, 'done', r.problems.join('\n'));
+  assert.equal(r.started.react, true);
+  const call = api.fakeCalls().filter((c) => c.stage === 'component').at(-1);
+  assert.match(call.prompt, /built in React, on shadcn\/ui and Animate UI/);
+  assert.match(call.prompt, /clips\/c00clipped\.png/);
+  assert.match(argOf(call, '--allowedTools'), /Bash\([^)]*bin\/bundle \*\)/);
+  assert.match(argOf(call, '--allowedTools'), /Bash\([^)]*bin\/shot \*\)/);
+  assert.ok(call.args.filter((a) => a === '--add-dir').length >= 2, 'the workbench should be readable');
+  assert.ok(call.args.includes('--safe-mode'), 'no Fontpool in this step, so safe mode stays on');
+  assert.ok(r.events.some((e) => e.t === 'file' && e.file === 'components/button/index.html'));
+
+  let b = await api.brand(id);
+  const part = b.parts.find((p) => p.id === 'button');
+  assert.deepEqual({ built: part.status.built, stack: part.status.stack, render: part.status.render }, { built: true, stack: 'react', render: true });
+  assert.ok(b.tokens.component.button, 'the part should have dials');
+  assert.match(fs.readFileSync(file('tokens/tokens.css'), 'utf8'), /--button-radius:/);
+  const html = await (await fetch(`${api.url}/b/${id}/components/button/index.html`)).text();
+  assert.match(html, /demo\.bundle\.js/);
+
+  const cook = await api.run(id, 'component-refine', { part: 'button', cook: { bar: 95, minutes: 30 } });
+  assert.equal(cook.status, 'done', cook.problems.join('\n'));
+  assert.deepEqual(cook.started.cook, { bar: 95, minutes: 30 });
+  const cc = api.fakeCalls().filter((c) => c.stage === 'component-refine').at(-1);
+  assert.match(cc.prompt, /pressed "Let it cook"/);
+  assert.match(cc.prompt, /Bar: 95 out of 100/);
+  assert.match(cc.prompt, /at least 10 minutes/);
+  assert.ok(argOf(cc, '--tools').split(',').includes('Agent'));
+  assert.match(argOf(cc, '--allowedTools'), /Bash\([^)]*bin\/side \*\)/);
+  b = await api.brand(id);
+  assert.equal(b.parts.find((p) => p.id === 'button').status.cooked, true);
+  assert.match(b.parts.find((p) => p.id === 'button').rounds, /\| 3 \| 93/);
+});
+
+test('a screen is composed from the kit', { skip: !hasWorkbench && 'the workbench is not installed' }, async () => {
+  const r = await api.run(id, 'screen', { screen: 'home' });
+  assert.equal(r.status, 'done', r.problems.join('\n'));
+  const b = await api.brand(id);
+  const home = b.screens.find((s) => s.id === 'home');
+  assert.deepEqual({ built: home.built, stack: home.stack }, { built: true, stack: 'react' });
+  assert.match(last().prompt, /390 by 844/);
+  const refine = await api.run(id, 'screen-refine', { screen: 'home', note: 'Say it again.' });
+  assert.equal(refine.status, 'done', refine.problems.join('\n'));
+});
+
+test('with shadcn switched off, new parts are plain HTML and React parts are protected', async () => {
+  const next = await api.post('/api/settings', { sources: { shadcn: false } });
+  assert.equal(next.sources.shadcn, false);
+  assert.equal((await api.get('/api/sources')).stack, 'html');
+  const r = await api.run(id, 'component', { part: 'slider' });
+  assert.equal(r.status, 'done', r.problems.join('\n'));
+  const call = api.fakeCalls().filter((c) => c.stage === 'component').at(-1);
+  assert.doesNotMatch(call.prompt, /built in React/);
+  assert.doesNotMatch(argOf(call, '--allowedTools'), /bundle/);
+  const b = await api.brand(id);
+  assert.equal(b.parts.find((p) => p.id === 'slider').status.stack, 'html');
+  if (hasWorkbench) {
+    const blocked = await api.run(id, 'component-refine', { part: 'button', note: 'Bigger.' });
+    assert.equal(blocked.status, 'refused');
+    assert.match(blocked.problems[0], /Switch shadcn\/ui back on/);
+  }
+  await api.post('/api/settings', { sources: { shadcn: true } });
+});
+
+test('hand-tuned dials are saved and can be reset', async () => {
+  const b = await api.brand(id);
+  const t = structuredClone(b.tokens);
+  const part = hasWorkbench ? 'button' : 'slider';
+  t.component[part].radius = '6px';
+  const saved = await api.doc(id, 'tokens/tokens.json', t);
+  assert.equal(saved.ok, true);
+  assert.match(fs.readFileSync(file('tokens/tokens.css'), 'utf8'), new RegExp(`--${part}-radius: 6px`));
+  await api.post(`/api/brands/${id}/tokens-reset`, { part });
+  assert.match(fs.readFileSync(file('tokens/tokens.css'), 'utf8'), new RegExp(`--${part}-radius: var\\(--radius-pill\\)`));
+});
+
+test('copy-the-prompt mode gives the same prompt and settles afterwards', async () => {
+  const { prompt } = await api.post(`/api/brands/${id}/prompt`, { stage: 'lock' });
+  assert.match(prompt, /^Work in this folder: /);
+  assert.match(prompt, /NSD-STAGE: lock/);
+  const before = await api.post(`/api/brands/${id}/settle`, { stage: 'lock' });
+  assert.equal(before.ok, false);
+});
+
+test('locking writes DESIGN.md and builds the pack', async () => {
+  const r = await api.run(id, 'lock');
+  assert.equal(r.status, 'done', r.problems.join('\n'));
+  const b = await api.brand(id);
+  assert.match(b.designMd, /## The character/);
+  assert.ok(b.exportReady, 'the pack should be built');
+  const pack = file('export');
+  const names = fs.readdirSync(pack, { recursive: true }).map(String);
+  for (const need of ['manifest.json', 'DESIGN.md', path.join('tokens', 'tokens.css'), path.join('tokens', 'tailwind.css')]) {
+    assert.ok(names.some((n) => n.endsWith(need)), `the pack should hold ${need}; it has ${names.slice(0, 40).join(', ')}`);
+  }
+  if (hasWorkbench) {
+    assert.ok(names.some((n) => n.endsWith(path.join('fonts', 'fonts.css'))), 'saved typefaces travel with the pack');
+    assert.ok(names.some((n) => n.endsWith('PACKAGES.md')), 'React parts come with their package list');
+  }
+  assert.equal(b.progress.lock, 'done');
+});
+
+test('a run can be stopped', async () => {
+  const started = await api.call('POST', `/api/brands/${id}/run`, { stage: 'takes' });
+  assert.equal(started.status, 200);
+  const busy = await api.call('POST', `/api/brands/${id}/run`, { stage: 'tokens' });
+  assert.equal(busy.status, 409);
+  await api.post(`/api/runs/${started.data.id}/stop`);
+  for (let i = 0; i < 50 && (await api.brand(id)).run; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await api.brand(id)).run, null);
+});
+
+test('a signed-out engine is called out, with the way to fix it', async () => {
+  const out = await startServer({ env: { NSD_FAKE_SIGNED_OUT: '1' } });
+  try {
+    const { engines } = await out.get('/api/doctor');
+    assert.equal(engines.claude.ok, true);
+    assert.equal(engines.claude.signedIn, false);
+    assert.equal(engines.codex.signedIn, false);
+    const b = (await out.post('/api/brands', { name: 'Signed out', platform: 'web' })).id;
+    await seedBoard(out, b, 3);
+    const r = await out.run(b, 'read-board');
+    assert.equal(r.status, 'failed');
+    assert.match(`${r.note} ${r.problems.join(' ')}`, /Claude Code is not signed in on this (Mac|computer).*Sign in to Claude/);
+
+    await out.post('/api/settings', { engine: 'codex' });
+    assert.equal((await out.get('/api/engines')).active, 'codex');
+    const c = await out.run(b, 'read-board');
+    assert.equal(c.status, 'failed');
+    assert.match(`${c.note} ${c.problems.join(' ')}`, /Codex is not signed in on this (Mac|computer).*Sign in to Codex/);
+  } finally { await out.stop(); }
+});
+
+test('with only Codex on the computer, Codex is used without being asked for', async () => {
+  const only = await startServer({ env: { NSD_CLAUDE: '/nowhere/claude' } });
+  try {
+    const { engines } = await only.get('/api/doctor');
+    assert.equal(engines.claude.ok, false);
+    assert.equal(engines.active, 'codex');
+  } finally { await only.stop(); }
+});
+
+test('the same steps run on Codex, inside its sandbox, with NS Design taking the pictures', async () => {
+  const cx = await startServer({ settings: { engine: 'codex' } });
+  try {
+    const b = (await cx.post('/api/brands', { name: 'On Codex', oneLiner: 'A calm app', platform: 'ios' })).id;
+    await seedBoard(cx, b, 5, { clips: 2 });
+    const calls = () => cx.fakeCalls().filter((c) => c.engine === 'codex');
+    const at = (rel) => path.join(cx.dirs.brands, b, rel);
+
+    let r = await cx.run(b, 'read-board');
+    assert.equal(r.status, 'done', r.problems.join('\n'));
+    assert.deepEqual(r.started.engine, { id: 'codex', name: 'Codex' });
+    let call = calls().at(-1);
+    assert.equal(call.args[0], 'exec');
+    assert.equal(argOf(call, '--sandbox'), 'workspace-write');
+    assert.equal(argOf(call, '--effort'), 'high');
+    assert.ok(!call.args.includes('--model'), 'Codex picks its own model until one is chosen');
+    for (const flag of ['--json', '--skip-git-repo-check', '--ignore-user-config', '--no-subagents']) assert.ok(call.args.includes(flag), flag);
+    assert.ok(!call.args.some((x) => /danger|bypass|yolo/.test(x)), 'never outside the sandbox');
+    assert.match(argOf(call, '--image'), /board\/contact-sheet\.jpg$/);
+    assert.equal(call.args.at(-1), '-');
+    assert.match(call.prompt, /You are running inside NS Design/);
+    assert.match(call.prompt, /view_image/);
+    if (hasWorkbench) assert.ok(call.args.some((x) => x.startsWith('mcp_servers.fontpool={command=') && x.includes('default_tools_approval_mode="approve"')), 'Fontpool should be attached to the run');
+    assert.ok(r.events.some((e) => e.t === 'status' && e.text === 'Codex has started'));
+    assert.ok(r.events.some((e) => e.t === 'tool' && /Reading your notes on each reference|Taking in the whole board/.test(e.text)), 'files read through the shell are named');
+    assert.ok(r.events.some((e) => e.t === 'file' && e.file === 'board/reading.json'));
+    let brand = await cx.brand(b);
+    assert.equal(brand.brand.notes['read-board'].by, 'codex');
+
+    assert.equal((await cx.run(b, 'takes')).status, 'done');
+    await cx.doc(b, 'directions/chosen.json', { id: 'a' });
+    r = await cx.run(b, 'tokens');
+    assert.equal(r.status, 'done', r.problems.join('\n'));
+    assert.ok(r.events.some((e) => e.t === 'file' && e.file === 'tokens/tokens.json'));
+
+    cx.setFlags({ break: 'kit-plan', corrupt: 'components/plan.json' });
+    r = await cx.run(b, 'kit-plan');
+    cx.setFlags({});
+    assert.equal(r.status, 'done', r.problems.join('\n'));
+    call = calls().at(-1);
+    assert.equal(argOf(call, 'resume'), 'fake-thread-0001', 'the repair carries on the same conversation');
+    assert.ok(call.args.indexOf('--sandbox') < call.args.indexOf('resume'), 'the sandbox is set before the conversation is picked up');
+
+    r = await cx.run(b, 'component', { part: 'button' });
+    assert.equal(r.status, 'done', r.problems.join('\n'));
+    assert.match(argOf(calls().at(-1), '--image'), /clips\/c00clipped\.png$/);
+    brand = await cx.brand(b);
+    assert.equal(brand.parts.find((p) => p.id === 'button').status.render, true, 'the picture came through the door');
+    assert.ok(fs.statSync(at('components/button/render.png')).size > 200);
+    assert.ok(!fs.existsSync(at('.nsd-door')), 'the door closes with the run');
+
+    r = await cx.run(b, 'component-refine', { part: 'button', cook: { bar: 92, minutes: 30 } });
+    assert.equal(r.status, 'done', r.problems.join('\n'));
+    assert.ok(calls().at(-1).args.includes('--subagents'));
+
+    await cx.post('/api/settings', { codexModel: 'gpt-6.2-sol', codexEffort: 'xhigh' });
+    assert.equal((await cx.run(b, 'kit-plan')).status, 'done');
+    call = calls().at(-1);
+    assert.equal(argOf(call, '--model'), 'gpt-6.2-sol');
+    assert.equal(argOf(call, '--effort'), 'xhigh');
+  } finally { await cx.stop(); }
+});
+
+test('the door only takes pictures, and only inside the brand', async () => {
+  const { openDoor } = await import('../server/codex.mjs');
+  const { spawnSync, spawn } = await import('node:child_process');
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nsd-door-')));
+  const close = openDoor(dir);
+  try {
+    const ask = async (body) => {
+      const n = `test${Math.random().toString(36).slice(2, 10)}`;
+      fs.writeFileSync(path.join(dir, '.nsd-door', `${n}.ask.json`), JSON.stringify(body));
+      for (let i = 0; i < 100; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        try { return JSON.parse(fs.readFileSync(path.join(dir, '.nsd-door', `${n}.answer.json`), 'utf8')); } catch { /* not yet */ }
+      }
+      return null;
+    };
+    assert.equal((await ask({ tool: 'bundle', args: ['x.tsx'] })).code, 1);
+    assert.equal((await ask({ tool: '../server', args: [] })).code, 1);
+    assert.match((await ask({ tool: 'shot', args: ['/etc/hosts', 'a.png'] })).stderr, /inside the brand folder/);
+    fs.writeFileSync(path.join(dir, 'page.html'), '<p>hi</p>');
+    fs.symlinkSync(os.tmpdir(), path.join(dir, 'away'));
+    assert.match((await ask({ tool: 'shot', args: ['page.html', 'away/out.png'] })).stderr, /not linked from somewhere else/);
+    // A command run inside the sandbox is answered through the door, with its own exit code.
+    const child = spawn(process.execPath, [path.join(APP, 'bin', 'shot.mjs'), 'missing.html', 'a.png'], { cwd: dir });
+    let err = '';
+    child.stderr.on('data', (c) => { err += c; });
+    const code = await new Promise((r) => child.on('exit', r));
+    assert.equal(code, 1);
+    assert.match(err, /cannot find the page/);
+  } finally { close(); }
+  assert.ok(!fs.existsSync(path.join(dir, '.nsd-door')));
+  const after = spawnSync(process.execPath, [path.join(APP, 'bin', 'shot.mjs'), 'missing.html', 'a.png'], { cwd: dir, encoding: 'utf8' });
+  assert.match(after.stderr, /cannot find the page/, 'with no door open the camera works directly');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('pictures are only fetched from the web, never from this computer or its network', async () => {
+  const { webAddress } = await import('../server/app.mjs');
+  for (const good of ['https://fedoraproject.org/a.png', 'http://fc2.example/a.png', 'https://i.pinimg.com/x.jpg', 'https://172.example.com/a.png']) assert.ok(webAddress(good), good);
+  for (const bad of ['http://localhost/a.png', 'http://127.0.0.1:4747/a.png', 'http://[::1]/a', 'http://10.0.0.4/a', 'http://192.168.1.1/a', 'http://172.20.1.1/a', 'http://printer/a', 'http://nas.local/a', 'http://169.254.1.1/a', 'file:///etc/hosts', 'nonsense']) assert.throws(() => webAddress(bad), undefined, bad);
+});
+
+test('a picture keeps its fingerprint, and one that is put back keeps its number', async () => {
+  const b = (await api.post('/api/brands', { name: 'Undo me', platform: 'web' })).id;
+  await seedBoard(api, b, 3);
+  const { board } = await api.brand(b);
+  board.items[1].hash = 'a'.repeat(40);
+  board.items[2].hash = '<not a fingerprint>';
+  let saved = await api.post(`/api/brands/${b}/board`, board);
+  assert.equal(saved.items[1].hash, 'a'.repeat(40));
+  assert.equal(saved.items[2].hash, '');
+
+  const [one, two, three] = saved.items;
+  saved = await api.post(`/api/brands/${b}/board`, { ...saved, items: [one, three] });
+  assert.deepEqual(saved.items.map((i) => i.n), [1, 3]);
+  saved = await api.post(`/api/brands/${b}/board`, { ...saved, items: [one, two, three] });
+  assert.deepEqual(saved.items.map((i) => i.n), [1, 2, 3], 'Undo should give the picture its old number back');
+  assert.equal(saved.items[1].addedAt, two.addedAt);
+
+  // A made-up number never displaces one that is in use, and never runs ahead of the count.
+  const extra = (n, id) => ({ ...two, id, n, file: two.file, hash: '' });
+  saved = await api.post(`/api/brands/${b}/board`, { ...saved, items: [...saved.items, extra(1, 'zzzzzzzz1'), extra(900, 'zzzzzzzz2')] });
+  assert.deepEqual(saved.items.map((i) => i.n), [1, 2, 3, 4, 5]);
+  await api.call('DELETE', `/api/brands/${b}`);
+});
+
+test('a brand can be put away without being deleted', async () => {
+  const b = (await api.post('/api/brands', { name: 'Put me away', platform: 'web' })).id;
+  assert.ok((await api.get('/api/state')).brands.some((x) => x.id === b));
+  assert.equal((await api.call('DELETE', `/api/brands/${b}`)).status, 200);
+  assert.ok(!(await api.get('/api/state')).brands.some((x) => x.id === b));
+  assert.ok(fs.readdirSync(path.join(api.dirs.brands, '.trash')).some((n) => n.startsWith(`${b}-`)));
+});
+
+test('a test copy leaves the real app\'s runtime file alone', async () => {
+  const file = path.join(APP, '.runtime.json');
+  const read = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+  const was = read();
+  const extra = await startServer();
+  assert.equal(read(), was);
+  await extra.stop();
+  assert.equal(read(), was);
+});

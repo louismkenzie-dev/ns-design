@@ -1,0 +1,9 @@
+#!/bin/sh
+# NS Design side-by-side: the reference and the built picture in one image.
+DIR="$(cd "$(dirname "$0")" && pwd -P)"
+SELF="$0"
+if [ -L "$SELF" ]; then
+  TARGET="$(readlink "$SELF")"
+  case "$TARGET" in /*) DIR="$(cd "$(dirname "$TARGET")" && pwd -P)" ;; esac
+fi
+exec "${NSD_NODE:-node}" "$DIR/side.mjs" "$@"

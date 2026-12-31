@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Runs once the repository is public, where Actions are free.
+    if: ${{ !github.event.repository.private }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: 18, sources: false }
+          - { os: ubuntu-latest, node: 22, sources: true }
+          - { os: macos-latest, node: 22, sources: true }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install the sources parts are built with
+        if: ${{ matrix.sources }}
+        run: npm ci --prefix workbench --no-audit --no-fund
+      - run: npm test
+      - name: Build the Mac app
+        if: ${{ runner.os == 'macOS' }}
+        run: sh mac/build.sh
