@@ -10,7 +10,7 @@ The first public version.
 - A new picture scrolls into view and glows for a moment, and the board stays where it was while you work.
 - The bin on a part that had been through "Let it cook" no longer slips off the edge in smaller windows.
 - Demo mode: `npm run demo` opens the whole app with stand-ins, so you can look around without an account.
-- Free to use, change and share. You can sell the brands you make with it, but not NS Design itself. A credit to Nullshift is appreciated, not required.
+- Free to use, change and share. You can sell the brands you make with it, but not NS Design itself. A credit to Nullshift is appreciated, not required, and exports carry a note so your AI asks you about it once before you release. Settings has a switch for it.
 - Tighter checks on pictures dragged in from websites, on what the bundler will accept, and on what a built page may load.
 
 ## 0.1.1

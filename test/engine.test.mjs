@@ -271,6 +271,39 @@ test('locking writes DESIGN.md and builds the pack', async () => {
   assert.equal(b.progress.lock, 'done');
 });
 
+test('exports carry an honest credit note, once, and it can be switched off', async () => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'nsd-project-'));
+  const at = (...p) => path.join(project, ...p);
+  const read = (...p) => fs.readFileSync(at(...p), 'utf8');
+  const slug = id;
+  await api.post(`/api/brands/${id}/install`, { target: project });
+
+  const note = read('design', slug, 'CREDIT.md');
+  assert.match(note, /not a requirement/);
+  assert.match(note, /Never add it without asking/);
+  const meta = JSON.parse(read('design', slug, 'tokens', 'tokens.json')).meta;
+  assert.equal(meta.credit.required, false);
+  assert.match(meta.credit.suggested, /NS Design by Nullshift/);
+  assert.match(read('design', slug, 'tokens', 'tokens.css').split('\n')[0], /^\/\*.*appreciated, not required.*\*\/$/);
+  assert.match(read('design', slug, 'tokens', 'tokens.ts').split('\n')[0], /^\/\/ .*appreciated, not required/);
+  for (const f of ['CLAUDE.md', 'AGENTS.md']) assert.match(read(f), new RegExp(`design/${slug}/CREDIT\\.md`));
+  assert.match(read('.claude', 'skills', `${slug}-design`, 'SKILL.md'), /only added if they say yes/);
+  assert.equal(JSON.parse(fs.readFileSync(file('tokens/tokens.json'), 'utf8')).meta.credit, undefined, 'the brand itself is left alone');
+
+  // An answer that was written down survives the next install.
+  fs.writeFileSync(at('design', slug, 'CREDIT.md'), note.replace('not asked yet', 'no thank you'));
+  await api.post(`/api/brands/${id}/install`, { target: project });
+  assert.match(read('design', slug, 'CREDIT.md'), /no thank you/);
+
+  await api.post('/api/settings', { credit: false });
+  try {
+    const clean = fs.mkdtempSync(path.join(os.tmpdir(), 'nsd-project-'));
+    await api.post(`/api/brands/${id}/install`, { target: clean });
+    assert.ok(!fs.existsSync(path.join(clean, 'design', slug, 'CREDIT.md')));
+    for (const f of ['CLAUDE.md', `design/${slug}/tokens/tokens.css`, `design/${slug}/tokens/tokens.json`]) assert.doesNotMatch(fs.readFileSync(path.join(clean, f), 'utf8'), /credit/i);
+  } finally { await api.post('/api/settings', { credit: true }); }
+});
+
 test('a run can be stopped', async () => {
   const started = await api.call('POST', `/api/brands/${id}/run`, { stage: 'takes' });
   assert.equal(started.status, 200);

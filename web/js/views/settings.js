@@ -125,12 +125,16 @@ export function openSettings(focus) {
       ),
     ]);
 
+    const credit = section('credit', 'Credit', 'What you make is yours, to use and to sell. A credit to Nullshift is appreciated and helps us keep things like this free.', [
+      h('div.row', toggle(s.credit, 'Put a credit note in exports', async (v) => { await saveSettings({ credit: v }).catch(oops); emit(); }), h('div.grow', h('div', 'Put a credit note in what I export'), h('div.faint', { style: { fontSize: '12.5px' } }, 'A short note in the pack, so the AI helping you release asks once whether you would like to credit Nullshift. It is a request, never a requirement, and nothing is added without your yes. Build the pack again after changing this.'))),
+    ]);
+
     const about = section('about', 'About', '', [
       h('div.row', h('span.grow.muted', `NS Design ${S.app.version}`), h('button.btn.sm.quiet', { onclick: () => api.post('/api/reveal', {}).then((r) => { if (!S.app.mac) toast(r.path); }).catch(oops) }, icon('folder'), 'Show the app folder')),
       h('p.faint', { style: { fontSize: '12.5px' } }, `Brands are kept in ${S.app.brandsDir}. Each one is an ordinary folder you can open, copy or back up.`),
     ]);
 
-    clear(root).append(engine, sources, skill, about);
+    clear(root).append(engine, sources, skill, credit, about);
     clearInterval(poll);
     if (running) poll = setInterval(async () => { try { S.app.sources = await api.get('/api/sources'); if (S.app.sources.job?.status !== 'running') { clearInterval(poll); await loadDoctor(true).catch(() => {}); } paint(); } catch { /* try again */ } }, 1500);
   };

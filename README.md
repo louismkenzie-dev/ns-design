@@ -123,6 +123,8 @@ If you share or publish something made with NS Design, a credit to Nullshift wou
 
 > Designed with NS Design by [Nullshift](https://nullshift.co.uk)
 
+So it is easy to remember, each exported brand carries a short `CREDIT.md`, with a line about it in the token files, the skill, and the pointer in `CLAUDE.md` and `AGENTS.md`. The AI helping you release will ask you once whether you would like to include a credit. It never adds one without your yes. You can delete the note, or switch it off in Settings.
+
 ### Name and mark
 
 The NS Design name and the Nullshift mark (`web/img/mark.svg`, `mac/icon.png`) are not part of that licence. If you share your own version, give it your own name and mark.

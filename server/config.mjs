@@ -55,6 +55,7 @@ const DEFAULTS = {
   claudePath: '',
   codexPath: '',
   isolate: true, // run without the person's other skills and plugins so rules do not conflict
+  credit: true, // exports carry a note saying a credit to Nullshift is appreciated, not required
   // What parts are built with. Each is on unless the person switches it off.
   sources: { fontpool: true, shadcn: true, animate: true, cook: true },
 };

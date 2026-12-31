@@ -101,7 +101,8 @@ export async function startServer({ settings = {}, fake = true, env = {} } = {})
   const dirs = { brands: path.join(tmp, 'brands'), cache: SHARED_CACHE, settings: path.join(tmp, 'settings.json'), log: path.join(tmp, 'fake.log'), flags: path.join(tmp, 'flags.json') };
   fs.mkdirSync(dirs.brands); fs.mkdirSync(dirs.cache, { recursive: true });
   fs.writeFileSync(dirs.settings, JSON.stringify(settings));
-  const port = 4900 + Math.floor(Math.random() * 900);
+  // Below 5060 on purpose: fetch refuses 5060 and 5061, which are reserved for phone calls.
+  const port = 4900 + Math.floor(Math.random() * 140);
   const child = spawn(process.execPath, [path.join(APP, 'server.mjs'), '--no-open', '--port', String(port)], {
     cwd: APP, stdio: ['ignore', 'pipe', 'pipe'],
     env: {
@@ -121,7 +122,7 @@ export async function startServer({ settings = {}, fake = true, env = {} } = {})
     child.stdout.on('data', on); child.stderr.on('data', on);
     child.on('exit', (code) => reject(new Error(`The server stopped (${code}).\n${logs}`)));
   });
-  const base = await connect(url);
+  const base = await connect(url).catch((err) => { child.kill('SIGTERM'); throw err; });
   // Warm the camera before any step needs it (on a Mac this is where it gets compiled, once per test run).
   await base.call('GET', '/api/doctor');
   const api = {

@@ -1,10 +1,11 @@
 // The design pack: everything a project needs to stay on-brand, and how it gets into a project.
 import fs from 'node:fs';
 import path from 'node:path';
-import { PACK_DIR, BRANDS_DIR, HOME, APP_DIR } from './config.mjs';
+import { PACK_DIR, BRANDS_DIR, HOME, APP_DIR, readSettings } from './config.mjs';
 import * as store from './store.mjs';
 import * as T from './tokens.mjs';
 import { kitHtml, demoCss } from './preview.mjs';
+import { creditComment, creditMeta, creditForAgents, creditMd } from './credit.mjs';
 
 const copy = (from, to) => { if (fs.existsSync(from)) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.cpSync(from, to, { recursive: true }); return true; } return false; };
 const write = (file, text) => store.writeFileAtomic(file, text);
@@ -12,7 +13,7 @@ const METHOD_FOR_PROJECTS = ['porting.md', 'restraint.md', 'never.md', 'compare-
 
 export const packName = (brand) => `${brand.id}-design`;
 
-function brandSkill(brand, brief, parts) {
+function brandSkill(brand, brief, parts, credit) {
   const slug = brand.id;
   const base = `design/${slug}`;
   const feel = (brief?.feel || []).map((f) => f.word).filter(Boolean).join(', ');
@@ -41,7 +42,7 @@ This project carries a design pack made with NS Design. It is the source of trut
 - Build real screens with the parts that exist. Make a new part only when a real screen needs it, and add it to the kit the second time it is needed.
 - The usability floor is never traded for looks: 44px touch targets, 4.5 to 1 text contrast, keyboard access with visible focus, reduced-motion support.
 - Do not change a token to fix one screen. Fix the screen, or raise the gap with the person.
-
+${credit ? `\n## Before it goes public\n\n${creditForAgents(base)} A credit to Nullshift is appreciated, never required, and only added if they say yes.\n` : ''}
 ## More detail
 
 - [Building the kit in a real product](method/porting.md)
@@ -78,10 +79,10 @@ Animate UI (\`@animate-ui/react\`) is free to use inside a product. Its licence 
 `;
 }
 
-function packReadme(brand, parts, screens) {
+function packReadme(brand, parts, screens, credit) {
   return `# ${brand.name}: design pack
 
-Made with NS Design by [Nullshift](https://nullshift.co.uk) on ${new Date().toISOString().slice(0, 10)}. If you share this work, a credit to Nullshift is appreciated, never required. It helps keep tools like this free, with the source open to everyone.
+Made with NS Design by [Nullshift](https://nullshift.co.uk) on ${new Date().toISOString().slice(0, 10)}.
 
 - \`DESIGN.md\`: the rules. Every person and agent reads this first.
 - \`tokens/\`: the brand as numbers. \`tokens.json\` is the master; the other files are made from it. Open \`tokens/sheet.html\` to see the whole system on one page.
@@ -89,7 +90,7 @@ Made with NS Design by [Nullshift](https://nullshift.co.uk) on ${new Date().toIS
 - \`screens/\`: ${screens.length} key screens built from the parts.
 - \`references/\`: the mood board and the parts that were clipped from it.
 - \`skill/\`: instructions that make Claude and Codex follow this pack automatically once it is installed in a project.
-`;
+${credit ? '- \`CREDIT.md\`: a credit to Nullshift is appreciated, not required. Your AI may ask you about it once before you release.\n' : ''}`;
 }
 
 /** Build brands/<id>/export/<id>-design from the brand's current state. */
@@ -107,6 +108,7 @@ export function buildPack(brandId) {
   fs.mkdirSync(out, { recursive: true });
 
   const files = [];
+  const { credit } = readSettings();
   const add = (rel, from) => { if (copy(from, path.join(out, rel))) files.push(rel); };
 
   add('DESIGN.md', path.join(dir, 'DESIGN.md'));
@@ -119,6 +121,12 @@ export function buildPack(brandId) {
     add('tokens/sheet.html', path.join(dir, 'tokens', 'sheet.html'));
     const gen = { 'tokens/tokens.flat.json': T.toFlatJson(t), 'tokens/tokens.ts': T.toTs(t), 'tokens/Tokens.swift': T.toSwift(t), 'tokens/tailwind.css': T.toTailwind(t) };
     for (const [rel, text] of Object.entries(gen)) { write(path.join(out, rel), text); files.push(rel); }
+    if (credit) {
+      const prepend = (rel, line) => { const f = path.join(out, rel); if (fs.existsSync(f)) write(f, `${line}\n${fs.readFileSync(f, 'utf8')}`); };
+      for (const rel of ['tokens/tokens.css', 'tokens/tailwind.css']) prepend(rel, creditComment('/*', ' */'));
+      for (const rel of ['tokens/tokens.ts', 'tokens/Tokens.swift']) prepend(rel, creditComment('//'));
+      write(path.join(out, 'tokens', 'tokens.json'), `${JSON.stringify({ ...t, meta: { ...t.meta, credit: creditMeta() } }, null, 2)}\n`);
+    }
   }
 
   // Typefaces saved in the brand travel with it: tokens.css imports ../fonts/fonts.css.
@@ -159,9 +167,10 @@ export function buildPack(brandId) {
   if (state.brief) add('references/character.json', path.join(dir, 'brief', 'brief.json'));
   if (state.chosen?.id) add(`references/chosen-take`, path.join(dir, 'directions', state.chosen.id));
 
-  write(path.join(out, 'skill', 'SKILL.md'), brandSkill(brand, state.brief, built));
+  write(path.join(out, 'skill', 'SKILL.md'), brandSkill(brand, state.brief, built, credit));
   for (const m of METHOD_FOR_PROJECTS) copy(path.join(PACK_DIR, 'method', m), path.join(out, 'skill', 'method', m));
-  write(path.join(out, 'README.md'), packReadme(brand, built, screens));
+  write(path.join(out, 'README.md'), packReadme(brand, built, screens, credit));
+  if (credit) { write(path.join(out, 'CREDIT.md'), creditMd(brand.name)); files.push('CREDIT.md'); }
 
   const manifest = { name, builtAt: Date.now(), dir: out, files: files.length, parts: built.length, screens: screens.length, hasDesignMd: fs.existsSync(path.join(out, 'DESIGN.md')), installs: store.readJson(path.join(exportDir, 'manifest.json'))?.installs || [] };
   store.writeJson(path.join(exportDir, 'manifest.json'), manifest);
@@ -206,6 +215,7 @@ export function installPack(brandId, target) {
   const dest = path.join(full, 'design', slug);
   for (const entry of fs.readdirSync(pack)) {
     if (entry === 'skill') continue;
+    if (entry === 'CREDIT.md' && fs.existsSync(path.join(dest, entry))) continue; // their answer is written in it
     fs.cpSync(path.join(pack, entry), path.join(dest, entry), { recursive: true });
   }
   did.push(`The design pack is in design/${slug}/`);
@@ -217,8 +227,10 @@ export function installPack(brandId, target) {
   }
   did.push('A skill was added for Claude (.claude/skills) and Codex (.agents/skills), so new sessions load the rules by themselves');
 
-  const block = `## Design system: ${state.brand.name}\n\nBefore any interface work, read \`design/${slug}/DESIGN.md\` and follow it. Tokens are in \`design/${slug}/tokens/\`, parts in \`design/${slug}/components/\`, the person's references in \`design/${slug}/references/\`. Never hard-code a colour, size, radius, shadow or timing. Reuse a part before making a new one. Compare what you build against the pack before calling it done.`;
+  const block = `## Design system: ${state.brand.name}\n\nBefore any interface work, read \`design/${slug}/DESIGN.md\` and follow it. Tokens are in \`design/${slug}/tokens/\`, parts in \`design/${slug}/components/\`, the person's references in \`design/${slug}/references/\`. Never hard-code a colour, size, radius, shadow or timing. Reuse a part before making a new one. Compare what you build against the pack before calling it done.${readSettings().credit ? `\n\n${creditForAgents(`design/${slug}`)}` : ''}`;
   for (const name of ['CLAUDE.md', 'AGENTS.md']) did.push(`${name} was ${upsertBlock(path.join(full, name), slug, block)} with a pointer to the pack`);
+
+  if (readSettings().credit) did.push(`A note in design/${slug}/CREDIT.md reminds your AI to ask, once, whether you would like to credit Nullshift when you release`);
 
   const rootDesign = path.join(full, 'DESIGN.md');
   const marker = `<!-- NS-DESIGN:${slug} -->`;
