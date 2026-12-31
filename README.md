@@ -6,15 +6,14 @@ You drop in screenshots, photographs and anything else that has the feeling you 
 
 It runs on your own computer, with no account of its own and nothing to pay for beyond the Claude or ChatGPT plan you already have.
 
-![The inspiration board: ten pictures, one selected, with what you love about it noted beside it](docs/1-inspiration.jpg)
+![The inspiration board for Hush, a meditation app: garden pictures in low light, one selected, with what is loved about it noted beside it](docs/1-inspiration.jpg)
 
 | | |
 | --- | --- |
-| ![The mood board, favourites largest, with the words and colours read from it](docs/2-mood-board.jpg) | ![Design tokens on the left, a live page showing them on the right](docs/3-tokens.jpg) |
+| ![The mood board, favourites largest, with the words and colours read from it](docs/2-mood-board.jpg) | ![Three takes on the same brand side by side, one chosen](docs/3-three-takes.jpg) |
+| ![Design tokens on the left, a live page showing them on the right](docs/4-tokens.jpg) | ![A row of small pictures built as a part, with sliders to tune it](docs/5-parts.jpg) |
 
-![A button built beside the clip it was matched to, with sliders to tune it](docs/4-parts.jpg)
-
-<sub>"Ember" is a made-up brand. These pictures come from demo mode (`npm run demo`), where a stand-in fills in the same simple sample every time. A real run designs from your own board.</sub>
+<sub>This is Hush, a meditation app we are designing with NS Design. The board is shown with our own pictures only; references that belong to other people were taken out for these screenshots. To look around first without using any of your plan, run `npm run demo`, which fills every step with a simple sample.</sub>
 
 ## What you need
 
