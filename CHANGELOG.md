@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.0
+
+- Two more sources, each with its own switch in Settings. **Impeccable**, by Paul Bakaus, brings playbooks for type, colour, layout, motion and polish, and picks the one that fits when you ask for a change such as bolder or quieter. **Taste**, by Leon Lin, is an eye for composition and words: it helps read your taste from the board, then guides the takes, the voice and the screens.
+- When only the small design skills are missing, Settings fetches just those, in a few seconds.
+- If you are updating: open Settings, Sources, and press "Get the missing ones".
+
 ## 0.2.0
 
 The first public version.

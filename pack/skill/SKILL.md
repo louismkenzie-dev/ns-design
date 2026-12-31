@@ -23,12 +23,16 @@ Two checklists apply at every step: [restraint](method/restraint.md) and [the ne
 
 ## What the parts are built with
 
-The app builds with four sources, each of which the person can switch off in its Settings:
+The app builds with six sources, each of which the person can switch off in its Settings:
 
 - **Fontpool** for typefaces. Search the catalogue instead of naming a font from memory. See [type](method/type.md).
 - **shadcn/ui** for structure, keyboard behaviour and accessibility, restyled completely to the brand. See [React parts](method/react-parts.md).
 - **Animate UI** for motion, on the same parts. Motion still obeys [the motion rules](method/motion.md).
 - **Cook** for matching a reference closely: build, photograph, have fresh eyes score it, fix the weakest thing, repeat. See [the cook loop](method/cook-loop.md).
+- **Impeccable** for finish: playbooks for type, colour, layout, motion and polish. When the app is on this computer they are in `{{NS_DESIGN_HOME}}/workbench/skills/impeccable/`. Read `craft-floor.md`, and the one that matches what was asked.
+- **Taste** for the eye: what makes a picture, a page or a line of words work. In `{{NS_DESIGN_HOME}}/workbench/skills/taste/`. Read `craft.md` when you look at references, and `writing.md` for words.
+
+Impeccable and Taste are read as notes. The person's pictures and choices, the tokens and the method files all come before them.
 
 A source only supplies the skeleton. The look always comes from the person's board and tokens, never from the source's defaults.
 

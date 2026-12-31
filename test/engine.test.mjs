@@ -20,8 +20,8 @@ test('the app starts, guards itself and reports its sources', async () => {
   const state = await api.get('/api/state');
   assert.equal(state.settings.model, 'claude-fable-5-2');
   assert.equal(state.settings.effort, 'xhigh');
-  assert.deepEqual(state.settings.sources, { fontpool: true, shadcn: true, animate: true, cook: true });
-  assert.deepEqual(state.sources.list.map((s) => s.id), ['fontpool', 'shadcn', 'animate', 'cook']);
+  assert.deepEqual(state.settings.sources, { fontpool: true, shadcn: true, animate: true, cook: true, impeccable: true, taste: true });
+  assert.deepEqual(state.sources.list.map((s) => s.id), ['fontpool', 'shadcn', 'animate', 'cook', 'impeccable', 'taste']);
   assert.equal(state.sources.stack, hasWorkbench ? 'react' : 'html');
 
   const noToken = await fetch(`${api.url}/api/state`);
@@ -166,6 +166,63 @@ test('a broken result gets one repair turn', async () => {
   const b = await api.brand(id);
   assert.deepEqual(b.parts.map((p) => p.id), ['button', 'slider', 'switch', 'card']);
   assert.deepEqual(b.parts[0].clips, ['c00clipped']);
+});
+
+test('Impeccable and Taste are read where they help, after the person and the brand, and can be switched off', async () => {
+  const wb = fs.mkdtempSync(path.join(os.tmpdir(), 'nsd-notes-'));
+  const own = await startServer({ env: { NSD_WORKBENCH: wb } });
+  try {
+    const lastPrompt = () => own.fakeCalls().at(-1);
+    const b = (await own.post('/api/brands', { name: 'Notes', oneLiner: '', platform: 'ios' })).id;
+    await seedBoard(own, b, 4);
+    await own.run(b, 'read-board');
+    assert.doesNotMatch(lastPrompt().prompt, /Design notes to read|DESIGN_NOTES/, 'nothing is named that is not there');
+    assert.equal((await own.get('/api/sources')).list.find((s) => s.id === 'taste').installed, false);
+
+    // Stand-ins for the fetched files. A set with one missing does not count.
+    const put = (id, names) => { fs.mkdirSync(path.join(wb, 'skills', id), { recursive: true }); for (const n of names) fs.writeFileSync(path.join(wb, 'skills', id, n), 'notes'); };
+    put('taste', ['LICENSE', 'SKILL.md', 'craft.md', 'writing.md']);
+    assert.equal((await own.get('/api/sources')).list.find((s) => s.id === 'taste').installed, false);
+    put('taste', ['copy-tells.md']);
+    put('impeccable', ['LICENSE', 'NOTICE.md', ...['craft-floor', 'typeset', 'colorize', 'layout', 'animate', 'polish', 'bolder', 'quieter', 'distill', 'delight', 'clarify'].map((n) => `${n}.md`)]);
+
+    await own.run(b, 'read-board');
+    const read = lastPrompt();
+    assert.match(read.prompt, /Design notes to read as well: Taste\./);
+    assert.match(read.prompt, /read this person's taste/);
+    assert.match(read.prompt, /The person's own pictures, clips, words and choices come first/);
+    assert.ok(read.args.includes(path.join(wb, 'skills', 'taste')), 'the engine is given the folder');
+    assert.ok(!read.args.includes(path.join(wb, 'skills', 'impeccable')), 'and not one this step does not read');
+
+    await own.run(b, 'takes');
+    assert.match(lastPrompt().prompt, /Design notes to read as well: Impeccable and Taste\./);
+    // Every file a step names is one that is fetched.
+    for (const m of lastPrompt().prompt.split('Design notes to read as well')[1].split('They sharpen')[0].matchAll(/`([\w-]+\.md)`/g)) {
+      assert.ok(['impeccable', 'taste'].some((id) => fs.existsSync(path.join(wb, 'skills', id, m[1]))), m[1]);
+    }
+
+    await own.post('/api/settings', { sources: { taste: false } });
+    await own.run(b, 'takes');
+    assert.match(lastPrompt().prompt, /Design notes to read as well: Impeccable\./);
+    assert.ok(!lastPrompt().args.includes(path.join(wb, 'skills', 'taste')));
+  } finally { await own.stop(); fs.rmSync(wb, { recursive: true, force: true }); }
+});
+
+test('the design skills can be fetched on their own', { skip: !process.env.NSD_TEST_NET && 'set NSD_TEST_NET=1 to use the internet' }, async () => {
+  const wb = fs.mkdtempSync(path.join(os.tmpdir(), 'nsd-notes-'));
+  const own = await startServer({ env: { NSD_WORKBENCH: wb } });
+  try {
+    let s = await own.post('/api/sources/install', { only: ['impeccable', 'taste'] });
+    for (let i = 0; i < 120 && s.job.status === 'running'; i++) { await new Promise((r) => setTimeout(r, 500)); s = await own.get('/api/sources'); }
+    assert.equal(s.job.status, 'done', JSON.stringify(s.job.steps));
+    for (const id of ['impeccable', 'taste']) {
+      const x = s.list.find((y) => y.id === id);
+      assert.equal(x.installed, true);
+      assert.match(x.version, /^\d/);
+      assert.match(fs.readFileSync(path.join(wb, 'skills', id, 'LICENSE'), 'utf8'), /Permission is hereby granted|Apache License/);
+      assert.ok(fs.readdirSync(path.join(wb, 'skills', id)).every((f) => /\.md$|^LICENSE$/.test(f)), 'text only, nothing that runs');
+    }
+  } finally { await own.stop(); fs.rmSync(wb, { recursive: true, force: true }); }
 });
 
 test('a part is built on shadcn/ui and Animate UI, then cooked', { skip: !hasWorkbench && 'the workbench is not installed' }, async () => {

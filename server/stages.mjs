@@ -76,7 +76,7 @@ function missingBlock(ctx) {
   return missing.length ? `Not made yet:\n${missing.map((m) => `- ${m}`).join('\n')}` : '';
 }
 
-// ---------- sources: Fontpool, shadcn/ui, Animate UI, Cook ----------
+// ---------- sources: Fontpool, shadcn/ui, Animate UI, Cook, Impeccable, Taste ----------
 
 /** Is this part (or, with no part, new work) built in React? A part keeps the way it was first built. */
 export function stackOf(ctx, part) {
@@ -92,6 +92,44 @@ function fontsBlock(ctx) {
     `**Fontpool is on.** Read \`${PACK_DIR}/method/type.md\` before you name any typeface, and follow it. Search the catalogue with the \`list_fonts\` and \`font_properties\` tools; never name a typeface from memory. Install every family you choose with \`install_font\`, always with \`"targetDir": "./fonts"\`, \`"cssPath": "./fonts/fonts.css"\` and \`"urlPrefix": "."\`. Wherever a typeface is written down, give \`"source": "fontpool"\` and the \`"provider"\`, and leave \`"url"\` out. This replaces anything below that asks for a font stylesheet URL. In a page you write by hand, link \`fonts/fonts.css\` with a relative path and link no font from the internet.`,
     have.length ? `Already saved in this brand's \`fonts/\` folder: ${have.join(', ')}. Reuse them where they are right; installing one again is harmless.` : '',
   ].filter(Boolean).join('\n\n');
+}
+
+const MATCHING = 'Then let what they asked for pick one more, if one fits: bolder or louder, `bolder.md`; calmer, `quieter.md`; simpler, `distill.md`; type, `typeset.md`; colour, `colorize.md`; spacing or arrangement, `layout.md`; movement, `animate.md`; more personality, `delight.md`; wording, `clarify.md`.';
+/** Which notes each step reads from the two design skills, and what for. A step that is not listed reads none. */
+const IMPECCABLE = {
+  takes: '`craft-floor.md`, for the faults to keep out of all three takes.',
+  'take-refine': `\`craft-floor.md\`. ${MATCHING}`,
+  tokens: '`typeset.md` ("Set the system" and "Apply") for the type scale, and `colorize.md` ("Choose a strategy" to "Contrast and perception") for the colour roles.',
+  'tokens-adjust': 'the one that matches what they asked for: type, `typeset.md`; colour, `colorize.md`; spacing, `layout.md`; bolder, `bolder.md`; calmer, `quieter.md`.',
+  component: '`craft-floor.md`, `animate.md` ("Timing and easing" to "Accessibility and control") for how the part answers a touch, and `polish.md` ("Polish the whole path") before your last picture.',
+  'component-refine': `\`craft-floor.md\`. ${MATCHING}`,
+  screen: '`craft-floor.md`, `layout.md` ("Set the spatial thesis" and "Apply") before you arrange anything, and `clarify.md` ("Rewrite by function") for every label and message.',
+  'screen-refine': `\`craft-floor.md\`. ${MATCHING}`,
+};
+const TASTE = {
+  'read-board': '`craft.md`: "Type-led compositions", "The section as a picture" and "Photographs", and "Product views" if the board holds interfaces. Use it as a way of looking, to read this person\'s taste. For each favourite, say what it does in those terms: where the focal point is, how far the scale jumps, where the quiet area sits, which way the light comes from. Let what the favourites share shape the facets, the heart of the board and the picks. Never mark their pictures against it.',
+  'character-write': '`writing.md` and `copy-tells.md`, for the voice. The example lines you write should have none of those tells.',
+  takes: '`SKILL.md`, only "Direction" and "Finish", then `craft.md` for the kinds of picture your takes use, and `writing.md` for their words.',
+  'take-refine': '`craft.md`, the sections that fit what is in this take.',
+  screen: '`craft.md` ("Product views", and "Photographs" if the screen shows any), and `writing.md` for its words.',
+  'screen-refine': '`craft.md` ("Product views", and "Photographs" if the screen shows any).',
+};
+
+/** The folders of design notes a step reads, so the engine is given those and no others. */
+export const notesFor = (stage, sources) => [
+  IMPECCABLE[stage] && sources.impeccableDir ? { name: 'Impeccable', dir: sources.impeccableDir, read: IMPECCABLE[stage] } : null,
+  TASTE[stage] && sources.tasteDir ? { name: 'Taste', dir: sources.tasteDir, read: TASTE[stage] } : null,
+].filter(Boolean);
+
+function designNotesBlock(stage, ctx) {
+  const notes = notesFor(stage, ctx.sources);
+  if (!notes.length) return '';
+  return [
+    `**Design notes to read as well: ${notes.map((n) => n.name).join(' and ')}.** Read these before you start:`,
+    ...notes.map((n) => `- ${n.name}, in \`${n.dir}\`: ${n.read}`),
+    '',
+    'They sharpen your judgement and do not outrank anything. The person\'s own pictures, clips, words and choices come first, then the brand\'s tokens and character, then the method files, then these. They were written for other setups, so pass over any part that has you run a script, open a browser, start a subagent, ask a question, write a file this task does not name, or hand off to another command. If a file they point to is not in the folder, carry on without it.',
+  ].join('\n');
 }
 
 function reactBlock(ctx, what) {
@@ -160,6 +198,7 @@ export function buildPrompt(stage, ctx) {
     CAMERA_BLOCK: cameraBlock(ctx),
     DIRECTION_BLOCK: directionBlock(ctx),
     FONTS_BLOCK: fontsBlock(ctx),
+    DESIGN_NOTES_BLOCK: designNotesBlock(stage, ctx),
     STACK_BLOCK: '', COOK_BLOCK: '',
     ...(def.vars ? def.vars(ctx) : {}),
   };

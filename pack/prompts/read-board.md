@@ -9,6 +9,8 @@ Then study the board:
 
 {{NOTE_BLOCK}}
 
+{{DESIGN_NOTES_BLOCK}}
+
 {{FONTS_BLOCK}}
 
 Write **one file**, `board/reading.json`, in exactly this shape:

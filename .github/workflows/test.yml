@@ -31,6 +31,8 @@ jobs:
         if: ${{ matrix.sources }}
         run: npm ci --prefix workbench --no-audit --no-fund
       - run: npm test
+        env:
+          NSD_TEST_NET: ${{ matrix.sources && '1' || '' }}
       - name: Build the Mac app
         if: ${{ runner.os == 'macOS' }}
         run: sh mac/build.sh

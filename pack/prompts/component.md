@@ -12,6 +12,8 @@ Then read the brand:
 
 {{NOTE_BLOCK}}
 
+{{DESIGN_NOTES_BLOCK}}
+
 {{STACK_BLOCK}}
 
 {{COOK_BLOCK}}

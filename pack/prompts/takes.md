@@ -9,6 +9,8 @@ Then read the brand so far:
 
 {{NOTE_BLOCK}}
 
+{{DESIGN_NOTES_BLOCK}}
+
 {{FONTS_BLOCK}}
 
 Make three takes, a spectrum from conventional to bold: `a` the classic, `b` the stretch, `c` the experiment. They must be impossible to confuse with each other, and each must come out of the board and the character.

@@ -22,7 +22,9 @@ export function openSettings(focus) {
     const src = S.app.sources;
     const job = src.job;
     const running = job?.status === 'running';
-    const missing = src.list.filter((x) => !x.installed).length;
+    const missing = src.list.filter((x) => !x.installed).map((x) => x.id);
+    // The design skills are a few text files each: when only those are missing, fetch only those.
+    const onlyNotes = missing.length > 0 && missing.every((x) => ['cook', 'impeccable', 'taste'].includes(x));
 
     // ----- The engine -----
     const found = d?.engines;
@@ -94,7 +96,7 @@ export function openSettings(focus) {
     ]);
 
     // ----- Sources -----
-    const sources = section('sources', 'Sources', 'What parts are built with. Each is on unless you switch it off, and lives inside NS Design, not in your other projects.', [
+    const sources = section('sources', 'Sources', 'What NS Design builds with and learns from. Each is on unless you switch it off, and lives inside NS Design, not in your other projects.', [
       h('div.srcs', src.list.map((x) => h('div.src',
         toggle(x.on, `${x.name} ${x.on ? 'on' : 'off'}`, async (v) => { await saveSettings({ sources: { [x.id]: v } }).catch(oops); paint(); }),
         h('div.grow',
@@ -105,8 +107,8 @@ export function openSettings(focus) {
         ),
       ))),
       h('div.row.wrap',
-        h(`button.btn${missing ? '.primary' : ''}`, { disabled: running, onclick: async () => { try { S.app.sources = await api.post('/api/sources/install', {}); paint(); } catch (err) { oops(err); } } }, icon('download'), running ? 'Installing' : missing ? 'Install the sources' : 'Check for updates'),
-        h('span.muted', { style: { fontSize: '12.5px' } }, running ? 'This takes a minute or two and needs the internet.' : src.installedAt ? `Last installed ${ago(src.installedAt)}.` : 'About 300 MB, downloaded once from npm and GitHub.'),
+        h(`button.btn${missing.length ? '.primary' : ''}`, { disabled: running, onclick: async () => { try { S.app.sources = await api.post('/api/sources/install', onlyNotes ? { only: missing } : {}); paint(); } catch (err) { oops(err); } } }, icon('download'), running ? 'Installing' : !missing.length ? 'Check for updates' : onlyNotes ? 'Get the missing ones' : 'Install the sources'),
+        h('span.muted', { style: { fontSize: '12.5px' } }, running ? 'This can take a minute or two and needs the internet.' : onlyNotes ? 'A few small text files from GitHub.' : src.installedAt ? `Last installed ${ago(src.installedAt)}.` : 'About 300 MB, downloaded once from npm and GitHub.'),
       ),
       job ? h('div.stack', { style: { gap: '6px' } }, job.steps.map((st) => h('div.row', { style: { alignItems: 'flex-start' } },
         h(`span.dot${st.status === 'done' ? '.ok' : st.status === 'failed' ? '.bad' : ''}`, { style: { marginTop: '6px', animation: st.status === 'running' ? 'breathe 1.4s infinite' : '' } }),

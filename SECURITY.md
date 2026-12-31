@@ -16,4 +16,4 @@ Please report it privately: on this repository's page, open the **Security** tab
 ## Good to know
 
 - Pictures you put on a board are sent to Anthropic or OpenAI when a step runs, under your own account and its terms. Do not put anything on a board that you would not give to them.
-- "Install the sources" downloads packages from npm at the versions pinned in `workbench/package-lock.json`, and the Cook skill from its GitHub repository.
+- "Install the sources" downloads packages from npm at the versions pinned in `workbench/package-lock.json`, and the Cook skill from its GitHub repository. From Impeccable and Taste it fetches only text files, each at one exact commit that has been read through (`NOTES` in `server/sources.mjs`). None of their scripts or hooks are downloaded or run.

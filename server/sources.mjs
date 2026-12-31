@@ -12,6 +12,31 @@ const COOK_DIR = path.join(WORKBENCH_DIR, 'skills', 'cook');
 const COOK_REPO = 'https://github.com/Leonxlnx/cook';
 const MARK = path.join(WORKBENCH_DIR, '.installed.json');
 
+/**
+ * Design skills that are read as notes. Only their text is fetched: no scripts, no hooks and nothing that runs.
+ * Each is held at one exact commit that has been read through, because what they say goes to an engine that can
+ * write files. To move one on, read what changed upstream, then change the commit and the version together.
+ */
+const NOTES = {
+  impeccable: {
+    repo: 'pbakaus/impeccable', commit: '98b3a9d307d5e2477bac5fba66b557c8728bf3ad', version: '4.13.22',
+    files: {
+      LICENSE: 'LICENSE', 'NOTICE.md': 'NOTICE.md',
+      ...Object.fromEntries(['craft-floor', 'typeset', 'colorize', 'layout', 'animate', 'polish', 'bolder', 'quieter', 'distill', 'delight', 'clarify']
+        .map((n) => [`${n}.md`, `.claude/skills/impeccable/reference/${n}.md`])),
+    },
+  },
+  taste: {
+    repo: 'Leonxlnx/taste-skill', commit: '033b4aa63209158a6a8dd90c8a20bc2e782efbca', version: '2.6',
+    files: {
+      LICENSE: 'LICENSE', 'SKILL.md': 'skills/taste-skill/SKILL.md',
+      ...Object.fromEntries(['craft', 'writing', 'copy-tells'].map((n) => [`${n}.md`, `skills/taste-skill/references/${n}.md`])),
+    },
+  },
+};
+const notesDir = (id) => path.join(WORKBENCH_DIR, 'skills', id);
+const hasNotes = (id) => Object.keys(NOTES[id].files).every((f) => exists(path.join(notesDir(id), f)));
+
 export const SOURCES = [
   {
     id: 'fontpool', name: 'Fontpool', job: 'Typefaces',
@@ -32,6 +57,16 @@ export const SOURCES = [
     id: 'cook', name: 'Cook', job: 'Matching',
     what: 'The "let it cook" loop: build, photograph, have a fresh pair of eyes score it against your reference, fix the weakest thing, and repeat until it reaches the bar you set.',
     url: COOK_REPO, licence: 'MIT',
+  },
+  {
+    id: 'impeccable', name: 'Impeccable', job: 'Finish',
+    what: 'Paul Bakaus\'s design playbooks for type, colour, layout, motion and polish. Read before anything is built, and again when you ask for a change such as bolder, quieter or simpler.',
+    url: 'https://github.com/pbakaus/impeccable', licence: 'Apache 2.0',
+  },
+  {
+    id: 'taste', name: 'Taste', job: 'Eye',
+    what: 'Leon Lin\'s Taste Skill: an eye for what makes a picture, a page or a line of words work. Used to read your taste from the board, then to design the takes, write the voice and compose the screens.',
+    url: 'https://github.com/Leonxlnx/taste-skill', licence: 'MIT',
   },
 ];
 
@@ -54,10 +89,16 @@ export function activeSources() {
   return {
     fontpool, fontpoolServer: fontpool ? fontpoolServer : null,
     shadcn, animate, cook: on.cook, cookDir: on.cook ? cookDir : null,
+    impeccableDir: on.impeccable && hasNotes('impeccable') ? notesDir('impeccable') : null,
+    tasteDir: on.taste && hasNotes('taste') ? notesDir('taste') : null,
     stack: shadcn ? 'react' : 'html', library: shadcn ? countUi() : 0,
     workbench, workbenchDir: WORKBENCH_DIR, uiDir: UI_DIR,
   };
 }
+
+const notesDetail = (id) => (hasNotes(id)
+  ? { installed: true, version: readMark()?.[id] || '', note: '' }
+  : { installed: false, version: '', note: 'Not fetched yet. Until it is, NS Design works from its own rules.' });
 
 /** For the Settings screen. */
 export function sourcesStatus() {
@@ -74,6 +115,8 @@ export function sourcesStatus() {
     cook: () => (exists(path.join(COOK_DIR, 'SKILL.md'))
       ? { installed: true, version: mark?.cook || '', note: '' }
       : { installed: false, version: '', note: 'Not fetched yet. "Let it cook" still works, using NS Design\'s own version of the loop.' }),
+    impeccable: () => notesDetail('impeccable'),
+    taste: () => notesDetail('taste'),
   };
   return {
     list: SOURCES.map((s) => ({ ...s, on: on[s.id] !== false, ...detail[s.id]() })),
@@ -181,25 +224,45 @@ async function stepCook(step) {
   step.note = sha ? `Saved (version ${sha}).` : 'Saved.';
 }
 
+/** Fetch the text of a design skill. All of it arrives or none of it does, so a half-fetched set is never read. */
+async function stepNotes(step) {
+  const { repo, commit, version, files } = NOTES[step.id];
+  const name = SOURCES.find((s) => s.id === step.id).name;
+  step.version = version;
+  if (hasNotes(step.id) && readMark()?.[step.id] === version) { step.note = `Already here (version ${version}).`; return; }
+  const got = await Promise.all(Object.entries(files).map(async ([to, from]) => {
+    const res = await fetch(`https://raw.githubusercontent.com/${repo}/${commit}/${from}`, { signal: AbortSignal.timeout(60000) }).catch(() => null);
+    return res?.ok ? [to, await res.text().catch(() => '')] : [to, ''];
+  }));
+  if (got.some(([, text]) => !text.trim())) throw new Error(`${name} could not be fetched (it needs the internet). NS Design works from its own rules until it is.`);
+  const dir = notesDir(step.id);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [to, text] of got) fs.writeFileSync(path.join(dir, to), text);
+  step.note = `Saved (version ${version}).`;
+}
+
 /** Download and set up everything. Safe to run again: it only fetches what is missing or out of date. */
 export function installSources({ only } = {}) {
   if (job?.status === 'running') return publicJob();
   const steps = [
     { id: 'packages', label: 'Downloading shadcn/ui, Animate UI, Fontpool and what they are built on', run: stepPackages, must: true },
     { id: 'library', label: 'Fetching the shadcn/ui component source', run: stepLibrary },
-    { id: 'cook', label: 'Fetching the Cook skill', run: stepCook },
+    { id: 'cook', label: 'Fetching the Cook skill', run: stepCook, alone: true },
+    { id: 'impeccable', label: 'Fetching the Impeccable playbooks', run: stepNotes, alone: true },
+    { id: 'taste', label: 'Fetching the Taste skill', run: stepNotes, alone: true },
   ].filter((s) => !only || only.includes(s.id)).map((s) => ({ ...s, status: 'waiting', note: '' }));
   job = { status: 'running', startedAt: Date.now(), steps };
   (async () => {
     let failed = false;
     for (const step of steps) {
-      if (failed && step.id !== 'cook') { step.status = 'skipped'; continue; }
+      if (failed && !step.alone) { step.status = 'skipped'; continue; }
       step.status = 'running';
       try { await step.run(step); step.status = 'done'; } catch (err) { step.status = 'failed'; step.note = String(err.message || err).slice(0, 500); if (step.must) failed = true; }
     }
     try {
-      const prev = readMark() || {};
-      fs.writeFileSync(MARK, JSON.stringify({ ...prev, at: Date.now(), cook: steps.find((s) => s.id === 'cook')?.sha || prev.cook || '' }, null, 2));
+      const mark = { ...readMark(), at: Date.now() };
+      for (const s of steps) if (s.alone && s.status === 'done') mark[s.id] = s.sha || s.version || mark[s.id] || '';
+      fs.writeFileSync(MARK, JSON.stringify(mark, null, 2));
     } catch { /* read-only install */ }
     job.status = steps.some((s) => s.status === 'failed') ? (failed ? 'failed' : 'partial') : 'done';
     job.endedAt = Date.now();

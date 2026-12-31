@@ -37,7 +37,7 @@ Keep the folder where it is afterwards. The app runs from it, and your brands li
 Then, once, in **Settings** (bottom left):
 
 1. **Choose who does the work**, Claude or Codex, and the model. If it says you are not signed in, the button there opens a Terminal window with the official sign-in.
-2. **Install the sources.** This fetches the four things parts are built with, about 300 MB from npm and GitHub. NS Design works without them, more plainly.
+2. **Install the sources.** This fetches the six things NS Design builds with and learns from, about 300 MB from npm and GitHub. NS Design works without them, more plainly.
 
 ## Claude or Codex
 
@@ -67,11 +67,11 @@ A step takes minutes, not seconds, because it builds, photographs and compares. 
 
 Ask a model for "a premium slider" and you get the average of every slider. NS Design gives it something to be measured against. Each part starts from a clip of the thing you liked, is built from your tokens, photographed, put side by side with the clip, and corrected until they agree on light, edge, weight and spacing. **Let it cook** runs that loop for longer, with a fresh pair of eyes scoring every round.
 
-All of that is written in plain text in [`pack/method/`](pack/method). Change a rule there and every later step follows it.
+All of that is written in plain text in [`pack/method/`](pack/method). Change a rule there and every later step follows it. Impeccable and Taste, below, are read alongside it.
 
 ## What it builds with
 
-Four sources, each with its own switch in Settings. All are on unless you turn one off.
+Six sources, each with its own switch in Settings. All are on unless you turn one off.
 
 | Source | What it gives | Licence |
 | --- | --- | --- |
@@ -79,8 +79,10 @@ Four sources, each with its own switch in Settings. All are on unless you turn o
 | [shadcn/ui](https://ui.shadcn.com) | The structure, keyboard behaviour and accessibility of each part | MIT |
 | [Animate UI](https://animate-ui.com) | Motion for the same parts | MIT with Commons Clause |
 | [Cook](https://github.com/Leonxlnx/cook) | The "let it cook" loop: build, photograph, score against your reference, fix, repeat | MIT |
+| [Impeccable](https://github.com/pbakaus/impeccable) by Paul Bakaus | Design playbooks for type, colour, layout, motion and polish, read before anything is built and matched to what you ask for: bolder, quieter, simpler | Apache 2.0 |
+| [Taste](https://github.com/Leonxlnx/taste-skill) by Leon Lin | An eye for what makes a picture, a page or a line of words work. It is how your board is read for your taste, and it guides the takes, the voice and the screens | MIT |
 
-They go in the `workbench` folder here, not in your other projects. Animate UI's licence lets you use its parts in what you make, but not sell them on as a component kit. [THIRD-PARTY.md](THIRD-PARTY.md) has the details.
+They go in the `workbench` folder here, not in your other projects. Impeccable and Taste are read as notes: NS Design fetches their text and none of their scripts, and your own pictures and choices always come before anything they say. Animate UI's licence lets you use its parts in what you make, but not sell them on as a component kit. [THIRD-PARTY.md](THIRD-PARTY.md) has the details.
 
 ## Your pictures and your privacy
 

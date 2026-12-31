@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { PACK_DIR, WORKBENCH_DIR, readSettings, childEnv } from './config.mjs';
 import * as store from './store.mjs';
-import { STAGES, buildPrompt, systemPrompt } from './stages.mjs';
+import { STAGES, buildPrompt, notesFor, systemPrompt } from './stages.mjs';
 import { cameraState, cameraCommand, detectCamera } from './camera.mjs';
 import { activeSources, fontpoolMcpConfig, fontpoolServer, FONTPOOL_TOOLS, bundleCommand, sideCommand } from './sources.mjs';
 import { detectEngines, friendlyError, engineName } from './engines.mjs';
@@ -65,6 +65,8 @@ function describeTool(run, name, input = {}) {
     if (file === 'board/board.md') return { text: 'Reading your notes on each reference' };
     if (/cook\/compare\//.test(file) || /compare\.png$/.test(file)) return { text: 'Looking at it beside your reference' };
     if (file.includes('/skills/cook/') || (input.file_path || '').includes('/skills/cook/')) return { text: 'Reading the Cook skill' };
+    m = (input.file_path || '').replace(/\\/g, '/').match(/\/workbench\/skills\/(impeccable|taste)\/([\w-]+)\.md$/);
+    if (m) return { text: `Reading ${m[1] === 'taste' ? 'Taste' : 'Impeccable'}${m[2] === 'SKILL' ? '' : `: ${m[2].replace(/-/g, ' ')}`}` };
     if ((input.file_path || '').startsWith(WORKBENCH_DIR)) return { text: (input.file_path || '').includes('@animate-ui') ? `Reading how Animate UI builds its ${path.basename(path.dirname(input.file_path))}` : `Reading the shadcn/ui ${base.replace(/\.(tsx|ts|d\.ts)$/, '')}` };
     if (/render[^/]*\.png$/i.test(file) || /\.png$/i.test(file)) return { text: 'Looking at the picture of what it built' };
     if (file.includes('/method/') || (input.file_path || '').startsWith(PACK_DIR)) return { text: `Reading the ${base.replace(/\.md$/, '').replace(/-/g, ' ')} rules` };
@@ -192,6 +194,7 @@ export function runPlan(stage, ctx, engine) {
     allowed.push(`Bash(${sideCommand()} *)`);
     if (src.cookDir && !dirs.includes(WORKBENCH_DIR)) dirs.push(src.cookDir);
   }
+  if (!dirs.includes(WORKBENCH_DIR)) dirs.push(...notesFor(stage, src).map((n) => n.dir));
   if (camera || react) tools.push('Bash');
   const agents = cook && !!engine?.flags?.subagents;
   if (agents) { tools.push('Agent'); allowed.push('Agent'); }

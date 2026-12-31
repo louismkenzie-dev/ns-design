@@ -10,6 +10,8 @@ Then read the brand so far:
 
 {{NOTE_BLOCK}}
 
+{{DESIGN_NOTES_BLOCK}}
+
 {{FONTS_BLOCK}}
 
 Write **one file**, `tokens/tokens.json`, in the exact shape the tokens method describes: three tiers (palette, roles, and an empty `component` group to be filled as parts are built). Every value comes from this brand's direction and board. Nothing is left over from the example in the method.

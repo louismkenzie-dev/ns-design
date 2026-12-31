@@ -2,6 +2,8 @@
 
 Read `brief/questions.json` and the person's answers in `brief/answers.json`. Read `board/reading.json` and `board/board.md`. Their answers outrank your reading.
 
+{{DESIGN_NOTES_BLOCK}}
+
 Write **one file**, `brief/brief.json`:
 
 ```json
