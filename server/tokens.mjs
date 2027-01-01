@@ -348,6 +348,39 @@ export function toTailwind(tokens) {
   return lines.join('\n');
 }
 
+/**
+ * The brand as a plain Tailwind v4 theme with every value written out, for tools that import a theme and cannot
+ * follow our variables, such as Subframe. A dark mode goes in a .dark block, which is where such tools look for it.
+ */
+export function toPlainTheme(tokens) {
+  const rows = (source, known) => {
+    const out = [];
+    for (const t of flatten(known, source)) {
+      const value = resolve(known, t.raw).trim();
+      const [group, ...rest] = t.path;
+      if (!value || value.includes('{')) continue; // an alias that leads nowhere
+      const key = rest.join('-');
+      if (group === 'color' || group === 'palette') { if (parseColor(value)) out.push([`color-${key}`, value]); }
+      else if (group === 'radius' || group === 'shadow' || group === 'font') out.push([`${group}-${key}`, value]);
+      else if (group === 'type') {
+        const [style, prop] = rest;
+        const to = { size: '', line: '--line-height', weight: '--font-weight', tracking: '--letter-spacing' }[prop];
+        if (to !== undefined) out.push([`text-${style}${to}`, value]);
+      }
+    }
+    return [...new Map(out)].map(([k, v]) => `  --${k}: ${v};`);
+  };
+  const dark = tokens.modes?.dark;
+  const lines = [`/* ${tokens.meta?.brand || 'Brand'}: the whole theme with every value written out. Made by NS Design from tokens.json. */`, '@theme {', ...rows(tokens, tokens), '}'];
+  if (isObj(dark)) {
+    // Roles in the dark mode may point at palette values that only the full set has.
+    const merged = { ...tokens, color: { ...tokens.color, ...dark.color }, shadow: { ...tokens.shadow, ...dark.shadow } };
+    const over = rows({ color: dark.color, shadow: dark.shadow }, merged);
+    if (over.length) lines.push('', '.dark {', ...over, '}');
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 const px = (v) => {
   const m = String(v).trim().match(/^(-?\d*\.?\d+)(px)?$/);
   return m ? Number(m[1]) : null;

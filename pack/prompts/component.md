@@ -16,6 +16,8 @@ Then read the brand:
 
 {{STACK_BLOCK}}
 
+{{PIECES_BLOCK}}
+
 {{COOK_BLOCK}}
 
 Work in this order:

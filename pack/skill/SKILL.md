@@ -23,7 +23,7 @@ Two checklists apply at every step: [restraint](method/restraint.md) and [the ne
 
 ## What the parts are built with
 
-The app builds with six sources, each of which the person can switch off in its Settings:
+The app builds with these sources, each of which the person can switch on or off in its Settings:
 
 - **Fontpool** for typefaces. Search the catalogue instead of naming a font from memory. See [type](method/type.md).
 - **shadcn/ui** for structure, keyboard behaviour and accessibility, restyled completely to the brand. See [React parts](method/react-parts.md).
@@ -31,8 +31,10 @@ The app builds with six sources, each of which the person can switch off in its 
 - **Cook** for matching a reference closely: build, photograph, have fresh eyes score it, fix the weakest thing, repeat. See [the cook loop](method/cook-loop.md).
 - **Impeccable** for finish: playbooks for type, colour, layout, motion and polish. When the app is on this computer they are in `{{NS_DESIGN_HOME}}/workbench/skills/impeccable/`. Read `craft-floor.md`, and the one that matches what was asked.
 - **Taste** for the eye: what makes a picture, a page or a line of words work. In `{{NS_DESIGN_HOME}}/workbench/skills/taste/`. Read `craft.md` when you look at references, and `writing.md` for words.
+- **Motion** and **Subframe** for how things move: short notes in `{{NS_DESIGN_HOME}}/workbench/skills/motion/` and `.../subframe/`.
+- **useLayouts**, **Motion Brew**, **Tactile UI** and **Transitions.dev** are finished pieces to study when one works the way the reference does. Lists in `{{NS_DESIGN_HOME}}/pack/libraries/`, code in `{{NS_DESIGN_HOME}}/workbench/skills/`. Read [Studying finished pieces](method/libraries.md) first, and keep its credit lines. Transitions.dev is off unless the person switched it on: its free licence does not cover a kit that is sold or given away.
 
-Impeccable and Taste are read as notes. The person's pictures and choices, the tokens and the method files all come before them.
+Everything from Impeccable down is read, not run. The person's pictures and choices, the tokens and the method files all come before them.
 
 A source only supplies the skeleton. The look always comes from the person's board and tokens, never from the source's defaults.
 

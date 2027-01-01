@@ -6,9 +6,9 @@ import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { PACK_DIR, WORKBENCH_DIR, readSettings, childEnv } from './config.mjs';
 import * as store from './store.mjs';
-import { STAGES, buildPrompt, notesFor, systemPrompt } from './stages.mjs';
+import { STAGES, buildPrompt, notesFor, piecesFor, writesReact, systemPrompt } from './stages.mjs';
 import { cameraState, cameraCommand, detectCamera } from './camera.mjs';
-import { activeSources, fontpoolMcpConfig, fontpoolServer, FONTPOOL_TOOLS, bundleCommand, sideCommand } from './sources.mjs';
+import { SOURCES, activeSources, fontpoolMcpConfig, fontpoolServer, FONTPOOL_TOOLS, bundleCommand, sideCommand } from './sources.mjs';
 import { detectEngines, friendlyError, engineName } from './engines.mjs';
 import { codexArgs, readCodexLine, picturesFor, openDoor, clearDoor, CODEX_NOTES } from './codex.mjs';
 
@@ -65,8 +65,11 @@ function describeTool(run, name, input = {}) {
     if (file === 'board/board.md') return { text: 'Reading your notes on each reference' };
     if (/cook\/compare\//.test(file) || /compare\.png$/.test(file)) return { text: 'Looking at it beside your reference' };
     if (file.includes('/skills/cook/') || (input.file_path || '').includes('/skills/cook/')) return { text: 'Reading the Cook skill' };
-    m = (input.file_path || '').replace(/\\/g, '/').match(/\/workbench\/skills\/(impeccable|taste)\/([\w-]+)\.md$/);
-    if (m) return { text: `Reading ${m[1] === 'taste' ? 'Taste' : 'Impeccable'}${m[2] === 'SKILL' ? '' : `: ${m[2].replace(/-/g, ' ')}`}` };
+    m = (input.file_path || '').replace(/\\/g, '/').match(/\/skills\/([a-z]+)\/([\w-]+)\.(md|tsx|mjs|css)$/);
+    const source = m && SOURCES.find((s) => s.id === m[1]);
+    if (source) return { text: `${m[3] === 'md' ? 'Reading' : 'Studying a piece from'} ${source.name}${m[2] === 'SKILL' ? '' : `: ${m[2].replace(/^\d+-/, '').replace(/-/g, ' ')}`}` };
+    m = (input.file_path || '').replace(/\\/g, '/').match(/\/libraries\/([a-z]+)\.json$/);
+    if (m) return { text: `Looking through ${SOURCES.find((s) => s.id === m[1])?.name || 'a library'} for something close` };
     if ((input.file_path || '').startsWith(WORKBENCH_DIR)) return { text: (input.file_path || '').includes('@animate-ui') ? `Reading how Animate UI builds its ${path.basename(path.dirname(input.file_path))}` : `Reading the shadcn/ui ${base.replace(/\.(tsx|ts|d\.ts)$/, '')}` };
     if (/render[^/]*\.png$/i.test(file) || /\.png$/i.test(file)) return { text: 'Looking at the picture of what it built' };
     if (file.includes('/method/') || (input.file_path || '').startsWith(PACK_DIR)) return { text: `Reading the ${base.replace(/\.md$/, '').replace(/-/g, ' ')} rules` };
@@ -182,7 +185,7 @@ export function runPlan(stage, ctx, engine) {
   const def = STAGES[stage];
   const src = ctx.sources;
   const camera = ctx.camera.kind !== 'none';
-  const react = (def.stack ? def.stack(ctx) : 'html') === 'react' && src.stack === 'react';
+  const react = writesReact(stage, ctx);
   const cook = !!ctx.params.cook && camera;
   const fonts = src.fontpool && FONT_STAGES.has(stage);
   const tools = ['Read', 'Write', 'Edit', 'Glob', 'Grep'];
@@ -194,7 +197,7 @@ export function runPlan(stage, ctx, engine) {
     allowed.push(`Bash(${sideCommand()} *)`);
     if (src.cookDir && !dirs.includes(WORKBENCH_DIR)) dirs.push(src.cookDir);
   }
-  if (!dirs.includes(WORKBENCH_DIR)) dirs.push(...notesFor(stage, src).map((n) => n.dir));
+  if (!dirs.includes(WORKBENCH_DIR)) dirs.push(...new Set([...notesFor(stage, src, react), ...piecesFor(stage, src, react)].map((n) => n.dir)));
   if (camera || react) tools.push('Bash');
   const agents = cook && !!engine?.flags?.subagents;
   if (agents) { tools.push('Agent'); allowed.push('Agent'); }

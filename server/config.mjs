@@ -8,7 +8,7 @@ export const BRANDS_DIR = process.env.NSD_BRANDS ? path.resolve(process.env.NSD_
 export const PACK_DIR = path.join(APP_DIR, 'pack');
 export const WEB_DIR = path.join(APP_DIR, 'web');
 export const CACHE_DIR = process.env.NSD_CACHE ? path.resolve(process.env.NSD_CACHE) : path.join(APP_DIR, '.cache');
-// The workbench holds the sources parts are built with (shadcn/ui, Animate UI, Tailwind, Fontpool, Cook, Impeccable, Taste).
+// The workbench holds the sources parts are built with (shadcn/ui, Animate UI, Tailwind, Fontpool) and the text it reads (Cook, Impeccable, Taste, useLayouts and the others).
 export const WORKBENCH_DIR = process.env.NSD_WORKBENCH ? path.resolve(process.env.NSD_WORKBENCH) : path.join(APP_DIR, 'workbench');
 export const HOME = os.homedir();
 export const IS_MAC = process.platform === 'darwin';
@@ -56,8 +56,12 @@ const DEFAULTS = {
   codexPath: '',
   isolate: true, // run without the person's other skills and plugins so rules do not conflict
   credit: true, // exports carry a note saying a credit to Nullshift is appreciated, not required
-  // What parts are built with. Each is on unless the person switches it off.
-  sources: { fontpool: true, shadcn: true, animate: true, cook: true, impeccable: true, taste: true },
+  // What parts are built with. Each is on unless the person switches it off, apart from Transitions.dev: its free
+  // licence does not cover a kit that is sold or given away, which is something people do with what they make here.
+  sources: {
+    fontpool: true, shadcn: true, animate: true, cook: true, impeccable: true, taste: true,
+    motion: true, uselayouts: true, brew: true, tactile: true, transitions: false, subframe: true,
+  },
 };
 
 /**

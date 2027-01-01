@@ -277,14 +277,15 @@ async function api(req, res, url) {
 }
 
 function handler(req, res) {
-  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
   // Only answer requests that were addressed to this computer by name. This shuts out other websites
   // that try to reach the app through a look-alike address.
   const host = String(req.headers.host || '');
   if (host !== `127.0.0.1:${PORT}` && host !== `localhost:${PORT}`) return send(res, 403, 'Forbidden');
 
-  const p = decodeURIComponent(url.pathname);
   Promise.resolve().then(async () => {
+    // Read the address in here, so one that is badly formed gets an answer instead of stopping the app.
+    let url, p;
+    try { url = new URL(req.url, `http://127.0.0.1:${PORT}`); p = decodeURIComponent(url.pathname); } catch { throw new store.HttpError(400, 'That address was not understood.'); }
     if (p.startsWith('/api/')) {
       const token = req.headers['x-nsd-token'] || url.searchParams.get('t');
       if (token !== TOKEN) throw new store.HttpError(403, 'This page is out of date. Reload it.');
@@ -329,8 +330,10 @@ function listen(server, port, tries = 10) {
         if (err.code === 'EADDRINUSE' && left > 0) attempt(p + 1, left - 1);
         else reject(err);
       });
-      server.listen(p, '127.0.0.1', () => resolve(p));
+      server.listen(p, '127.0.0.1');
     };
+    // Ask the server where it ended up: when a port was taken, that is not the one first asked for.
+    server.once('listening', () => resolve(server.address().port));
     attempt(port, tries);
   });
 }

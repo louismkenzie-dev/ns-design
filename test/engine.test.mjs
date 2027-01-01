@@ -6,6 +6,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startServer, seedBoard, hasWorkbench, APP } from './helpers.mjs';
+import { libraryList, textFiles } from '../server/sources.mjs';
+import { notesFor, piecesFor } from '../server/stages.mjs';
+import { OUTSIDE } from '../server/notices.mjs';
+import { toPlainTheme } from '../server/tokens.mjs';
 
 let api;
 let id;
@@ -20,14 +24,16 @@ test('the app starts, guards itself and reports its sources', async () => {
   const state = await api.get('/api/state');
   assert.equal(state.settings.model, 'claude-fable-5-2');
   assert.equal(state.settings.effort, 'xhigh');
-  assert.deepEqual(state.settings.sources, { fontpool: true, shadcn: true, animate: true, cook: true, impeccable: true, taste: true });
-  assert.deepEqual(state.sources.list.map((s) => s.id), ['fontpool', 'shadcn', 'animate', 'cook', 'impeccable', 'taste']);
+  assert.deepEqual(state.settings.sources, { fontpool: true, shadcn: true, animate: true, cook: true, impeccable: true, taste: true, motion: true, uselayouts: true, brew: true, tactile: true, transitions: false, subframe: true });
+  assert.deepEqual(state.sources.list.map((s) => s.id), ['fontpool', 'shadcn', 'animate', 'cook', 'impeccable', 'taste', 'motion', 'uselayouts', 'brew', 'tactile', 'transitions', 'subframe']);
   assert.equal(state.sources.stack, hasWorkbench ? 'react' : 'html');
 
   const noToken = await fetch(`${api.url}/api/state`);
   assert.equal(noToken.status, 403);
   const badOrigin = await fetch(`${api.url}/api/state`, { headers: { 'x-nsd-token': api.token, Origin: 'https://example.com' } });
   assert.equal(badOrigin.status, 403);
+  assert.equal((await fetch(`${api.url}/%zz`)).status, 400, 'a badly formed address is answered');
+  assert.equal((await fetch(api.url)).status, 200, 'and the app is still there afterwards');
 
   const doctor = await api.get('/api/doctor');
   assert.equal(doctor.engines.active, 'claude', 'Claude is used first when both are here and none was picked');
@@ -208,19 +214,48 @@ test('Impeccable and Taste are read where they help, after the person and the br
   } finally { await own.stop(); fs.rmSync(wb, { recursive: true, force: true }); }
 });
 
-test('the design skills can be fetched on their own', { skip: !process.env.NSD_TEST_NET && 'set NSD_TEST_NET=1 to use the internet' }, async () => {
+const READ = ['impeccable', 'taste', 'motion', 'uselayouts', 'brew', 'tactile', 'transitions', 'subframe'];
+const ALL_STAGES = ['read-board', 'character-write', 'takes', 'take-refine', 'tokens', 'tokens-adjust', 'kit-plan', 'component', 'component-refine', 'screen', 'screen-refine', 'lock'];
+
+test('steps only name files that are fetched, and every library says how to credit it', () => {
+  const sources = { texts: Object.fromEntries(READ.map((id) => [id, `/x/${id}`])) };
+  const named = new Set();
+  for (const stage of ALL_STAGES) for (const n of notesFor(stage, sources, true)) {
+    named.add(n.id);
+    for (const m of n.read.matchAll(/`([\w-]+\.md)`/g)) assert.ok(textFiles(n.id).includes(m[1]), `${stage} names ${m[1]}, which ${n.name} does not have here`);
+  }
+  assert.deepEqual([...named].sort(), ['impeccable', 'motion', 'subframe', 'taste', 'transitions']);
+
+  assert.deepEqual(piecesFor('component', sources, true).map((l) => l.id), ['uselayouts', 'brew', 'tactile', 'transitions']);
+  assert.deepEqual(piecesFor('component', sources, false).map((l) => l.id), ['tactile', 'transitions'], 'the React ones are not offered to a part in plain HTML');
+  assert.deepEqual(piecesFor('tokens', sources, true), []);
+  assert.ok(!notesFor('component', sources, false).some((n) => n.id === 'motion'), 'nor are the notes on a library it cannot use');
+
+  const method = fs.readFileSync(path.join(APP, 'pack', 'method', 'libraries.md'), 'utf8');
+  for (const id of ['uselayouts', 'brew', 'tactile', 'transitions']) {
+    const lib = libraryList(id);
+    const line = method.split('\n').find((l) => l.startsWith(`/* Adapted from ${lib.name} by ${lib.by} (${lib.url})`));
+    assert.ok(line, `libraries.md should give the credit line for ${lib.name}`);
+    assert.ok(OUTSIDE.find((o) => o.name === lib.name).find.test(line), 'and the export should recognise it');
+    for (const piece of Object.keys(lib.pieces)) for (const f of lib.file.replaceAll('<id>', piece).split(' and ')) assert.ok(textFiles(id).includes(f), `${lib.name}: ${f}`);
+  }
+});
+
+test('the sources read as text can be fetched on their own', { skip: !process.env.NSD_TEST_NET && 'set NSD_TEST_NET=1 to use the internet' }, async () => {
   const wb = fs.mkdtempSync(path.join(os.tmpdir(), 'nsd-notes-'));
   const own = await startServer({ env: { NSD_WORKBENCH: wb } });
   try {
-    let s = await own.post('/api/sources/install', { only: ['impeccable', 'taste'] });
-    for (let i = 0; i < 120 && s.job.status === 'running'; i++) { await new Promise((r) => setTimeout(r, 500)); s = await own.get('/api/sources'); }
+    let s = await own.post('/api/sources/install', { only: READ });
+    for (let i = 0; i < 240 && s.job.status === 'running'; i++) { await new Promise((r) => setTimeout(r, 500)); s = await own.get('/api/sources'); }
     assert.equal(s.job.status, 'done', JSON.stringify(s.job.steps));
-    for (const id of ['impeccable', 'taste']) {
+    for (const id of READ) {
       const x = s.list.find((y) => y.id === id);
-      assert.equal(x.installed, true);
-      assert.match(x.version, /^\d/);
-      assert.match(fs.readFileSync(path.join(wb, 'skills', id, 'LICENSE'), 'utf8'), /Permission is hereby granted|Apache License/);
-      assert.ok(fs.readdirSync(path.join(wb, 'skills', id)).every((f) => /\.md$|^LICENSE$/.test(f)), 'text only, nothing that runs');
+      assert.equal(x.installed, true, id);
+      assert.ok(x.version, id);
+      const got = fs.readdirSync(path.join(wb, 'skills', id));
+      assert.deepEqual(got.sort(), textFiles(id).sort(), 'what was asked for and nothing else');
+      const licence = got.find((f) => f.startsWith('LICENSE'));
+      if (licence) assert.match(fs.readFileSync(path.join(wb, 'skills', id, licence), 'utf8'), /Permission is (hereby )?granted|Apache License/);
     }
   } finally { await own.stop(); fs.rmSync(wb, { recursive: true, force: true }); }
 });
@@ -359,6 +394,47 @@ test('exports carry an honest credit note, once, and it can be switched off', as
     assert.ok(!fs.existsSync(path.join(clean, 'design', slug, 'CREDIT.md')));
     for (const f of ['CLAUDE.md', `design/${slug}/tokens/tokens.css`, `design/${slug}/tokens/tokens.json`]) assert.doesNotMatch(fs.readFileSync(path.join(clean, f), 'utf8'), /credit/i);
   } finally { await api.post('/api/settings', { credit: true }); }
+});
+
+test('the pack says whose work is in it, and how to take it into Subframe', async () => {
+  const css = file('components/slider/slider.css');
+  const was = fs.readFileSync(css, 'utf8');
+  const packed = (...p) => path.join(file('export'), `${id}-design`, ...p);
+  await api.post(`/api/brands/${id}/export`);
+  const before = fs.existsSync(packed('LICENCES.md')) ? fs.readFileSync(packed('LICENCES.md'), 'utf8') : '';
+  assert.doesNotMatch(before, /Motion Brew|Transitions\.dev/, 'nothing is listed that was not used');
+  assert.equal(/shadcn\/ui/.test(before), hasWorkbench);
+
+  fs.writeFileSync(css, `/* Adapted from Motion Brew by Md Eftakher (https://motion-brew.com). MIT. */\n/* Adapted from Transitions.dev by Jakub Antalik (https://transitions.dev). See its licence. */\n${was}`);
+  await api.post(`/api/brands/${id}/export`);
+  const note = fs.readFileSync(packed('LICENCES.md'), 'utf8');
+  assert.match(note, /## Motion Brew[\s\S]*In: Slider\.[\s\S]*Copyright \(c\) 2026 Md Eftakher/);
+  assert.match(note, /Permission is hereby granted/);
+  assert.match(note, /asks for a paid plan/);
+  assert.doesNotMatch(note, /useLayouts/);
+  assert.match(fs.readFileSync(packed('README.md'), 'utf8'), /LICENCES\.md/);
+
+  assert.match(fs.readFileSync(packed('SUBFRAME.md'), 'utf8'), /claude mcp add --transport http subframe https:\/\/mcp\.subframe\.com\/mcp/);
+  const theme = fs.readFileSync(packed('tokens', 'subframe.css'), 'utf8');
+  assert.match(theme, /@theme \{[\s\S]*--color-accent: (#|rgb)/);
+  assert.doesNotMatch(theme, /var\(|\{[a-z]+\./, 'every value is written out');
+
+  await api.post('/api/settings', { sources: { subframe: false } });
+  try {
+    await api.post(`/api/brands/${id}/export`);
+    for (const f of ['SUBFRAME.md', path.join('tokens', 'subframe.css')]) assert.ok(!fs.existsSync(packed(f)), f);
+  } finally { await api.post('/api/settings', { sources: { subframe: true } }); fs.writeFileSync(css, was); }
+});
+
+test('a plain theme follows the roles into the dark', () => {
+  const theme = toPlainTheme({
+    meta: { brand: 'T' }, palette: { ink: '#111111', sand: '#f4efe6', lost: '{palette.nowhere}' }, color: { bg: '{palette.sand}', text: '{palette.ink}' },
+    font: { text: { family: 'Inter' } }, type: { body: { font: 'text', size: '16px', line: '1.5' } }, radius: { md: '10px' }, modes: { dark: { color: { bg: '{palette.ink}' } } },
+  });
+  assert.match(theme, /@theme \{[^}]*--color-bg: #f4efe6;[^}]*--radius-md: 10px;/s);
+  assert.match(theme, /--text-body: 16px;\n {2}--text-body--line-height: 1\.5;/);
+  assert.match(theme, /\.dark \{\n {2}--color-bg: #111111;\n\}/);
+  assert.doesNotMatch(theme, /lost/);
 });
 
 test('a run can be stopped', async () => {
@@ -535,6 +611,17 @@ test('a brand can be put away without being deleted', async () => {
   assert.equal((await api.call('DELETE', `/api/brands/${b}`)).status, 200);
   assert.ok(!(await api.get('/api/state')).brands.some((x) => x.id === b));
   assert.ok(fs.readdirSync(path.join(api.dirs.brands, '.trash')).some((n) => n.startsWith(`${b}-`)));
+});
+
+test('a second copy finds its own port, and says which', async () => {
+  const taken = Number(new URL(api.url).port);
+  const second = await startServer({ port: taken });
+  try {
+    assert.notEqual(second.url, api.url);
+    assert.equal((await second.get('/api/state')).version, (await api.get('/api/state')).version);
+    const made = (await second.post('/api/brands', { name: 'Second copy', oneLiner: '', platform: 'ios' })).id;
+    assert.ok(fs.existsSync(path.join(second.dirs.brands, made)), 'and it is the second copy that answers there');
+  } finally { await second.stop(); }
 });
 
 test('a test copy leaves the real app\'s runtime file alone', async () => {

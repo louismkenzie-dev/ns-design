@@ -6,6 +6,8 @@ import * as store from './store.mjs';
 import * as T from './tokens.mjs';
 import { kitHtml, demoCss } from './preview.mjs';
 import { creditComment, creditMeta, creditForAgents, creditMd } from './credit.mjs';
+import { findOutside, licencesMd } from './notices.mjs';
+import { subframeMd } from './subframe.mjs';
 
 const copy = (from, to) => { if (fs.existsSync(from)) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.cpSync(from, to, { recursive: true }); return true; } return false; };
 const write = (file, text) => store.writeFileAtomic(file, text);
@@ -42,6 +44,7 @@ This project carries a design pack made with NS Design. It is the source of trut
 - Build real screens with the parts that exist. Make a new part only when a real screen needs it, and add it to the kit the second time it is needed.
 - The usability floor is never traded for looks: 44px touch targets, 4.5 to 1 text contrast, keyboard access with visible focus, reduced-motion support.
 - Do not change a token to fix one screen. Fix the screen, or raise the gap with the person.
+- Some files begin with a line saying whose work they were adapted from. Keep it when you copy or change the file. \`${base}/LICENCES.md\`, where there is one, has the details.
 ${credit ? `\n## Before it goes public\n\n${creditForAgents(base)} A credit to Nullshift is appreciated, never required, and only added if they say yes.\n` : ''}
 ## More detail
 
@@ -79,7 +82,7 @@ Animate UI (\`@animate-ui/react\`) is free to use inside a product. Its licence 
 `;
 }
 
-function packReadme(brand, parts, screens, credit) {
+function packReadme(brand, parts, screens, { credit, licences, subframe }) {
   return `# ${brand.name}: design pack
 
 Made with NS Design by [Nullshift](https://nullshift.co.uk) on ${new Date().toISOString().slice(0, 10)}.
@@ -90,7 +93,7 @@ Made with NS Design by [Nullshift](https://nullshift.co.uk) on ${new Date().toIS
 - \`screens/\`: ${screens.length} key screens built from the parts.
 - \`references/\`: the mood board and the parts that were clipped from it.
 - \`skill/\`: instructions that make Claude and Codex follow this pack automatically once it is installed in a project.
-${credit ? '- \`CREDIT.md\`: a credit to Nullshift is appreciated, not required. Your AI may ask you about it once before you release.\n' : ''}`;
+${licences ? '- \`LICENCES.md\`: whose work some parts were built on, and the notes their licences ask you to keep.\n' : ''}${subframe ? '- \`SUBFRAME.md\`: how to take this brand into Subframe, if you use it.\n' : ''}${credit ? '- \`CREDIT.md\`: a credit to Nullshift is appreciated, not required. Your AI may ask you about it once before you release.\n' : ''}`;
 }
 
 /** Build brands/<id>/export/<id>-design from the brand's current state. */
@@ -108,7 +111,7 @@ export function buildPack(brandId) {
   fs.mkdirSync(out, { recursive: true });
 
   const files = [];
-  const { credit } = readSettings();
+  const { credit, sources } = readSettings();
   const add = (rel, from) => { if (copy(from, path.join(out, rel))) files.push(rel); };
 
   add('DESIGN.md', path.join(dir, 'DESIGN.md'));
@@ -119,7 +122,7 @@ export function buildPack(brandId) {
     add('tokens/tokens.json', path.join(dir, 'tokens', 'tokens.json'));
     add('tokens/tokens.css', path.join(dir, 'tokens', 'tokens.css'));
     add('tokens/sheet.html', path.join(dir, 'tokens', 'sheet.html'));
-    const gen = { 'tokens/tokens.flat.json': T.toFlatJson(t), 'tokens/tokens.ts': T.toTs(t), 'tokens/Tokens.swift': T.toSwift(t), 'tokens/tailwind.css': T.toTailwind(t) };
+    const gen = { 'tokens/tokens.flat.json': T.toFlatJson(t), 'tokens/tokens.ts': T.toTs(t), 'tokens/Tokens.swift': T.toSwift(t), 'tokens/tailwind.css': T.toTailwind(t), ...(sources.subframe ? { 'tokens/subframe.css': T.toPlainTheme(t) } : {}) };
     for (const [rel, text] of Object.entries(gen)) { write(path.join(out, rel), text); files.push(rel); }
     if (credit) {
       const prepend = (rel, line) => { const f = path.join(out, rel); if (fs.existsSync(f)) write(f, `${line}\n${fs.readFileSync(f, 'utf8')}`); };
@@ -169,7 +172,17 @@ export function buildPack(brandId) {
 
   write(path.join(out, 'skill', 'SKILL.md'), brandSkill(brand, state.brief, built, credit));
   for (const m of METHOD_FOR_PROJECTS) copy(path.join(PACK_DIR, 'method', m), path.join(out, 'skill', 'method', m));
-  write(path.join(out, 'README.md'), packReadme(brand, built, screens, credit));
+  const outside = findOutside([
+    ...built.map((p) => ({ name: p.name, react: p.status.stack === 'react', files: [path.join(dir, 'components', p.id)] })),
+    ...screens.map((s) => ({ name: `${s.name} (screen)`, react: s.stack === 'react', files: [`${s.id}.tsx`, `${s.id}.css`, `${s.id}.html`].map((f) => path.join(dir, 'screens', f)) })),
+  ]);
+  if (outside.length) { write(path.join(out, 'LICENCES.md'), licencesMd(brand.name, outside)); files.push('LICENCES.md'); }
+  const subframe = sources.subframe && !!state.tokens;
+  if (subframe) {
+    write(path.join(out, 'SUBFRAME.md'), subframeMd(brand, { parts: built.map((p) => p.name), fonts: (state.fonts || []).map((f) => f.family), base: `design/${brand.id}` }));
+    files.push('SUBFRAME.md');
+  }
+  write(path.join(out, 'README.md'), packReadme(brand, built, screens, { credit, licences: !!outside.length, subframe }));
   if (credit) { write(path.join(out, 'CREDIT.md'), creditMd(brand.name)); files.push('CREDIT.md'); }
 
   const manifest = { name, builtAt: Date.now(), dir: out, files: files.length, parts: built.length, screens: screens.length, hasDesignMd: fs.existsSync(path.join(out, 'DESIGN.md')), installs: store.readJson(path.join(exportDir, 'manifest.json'))?.installs || [] };

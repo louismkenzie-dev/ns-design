@@ -96,13 +96,12 @@ export async function connect(url) {
   };
 }
 
-export async function startServer({ settings = {}, fake = true, env = {} } = {}) {
+export async function startServer({ settings = {}, fake = true, env = {}, port = 4900 + Math.floor(Math.random() * 140) } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nsd-test-'));
   const dirs = { brands: path.join(tmp, 'brands'), cache: SHARED_CACHE, settings: path.join(tmp, 'settings.json'), log: path.join(tmp, 'fake.log'), flags: path.join(tmp, 'flags.json') };
   fs.mkdirSync(dirs.brands); fs.mkdirSync(dirs.cache, { recursive: true });
   fs.writeFileSync(dirs.settings, JSON.stringify(settings));
-  // Below 5060 on purpose: fetch refuses 5060 and 5061, which are reserved for phone calls.
-  const port = 4900 + Math.floor(Math.random() * 140);
+  // The port is below 5060 on purpose: fetch refuses 5060 and 5061, which are reserved for phone calls.
   const child = spawn(process.execPath, [path.join(APP, 'server.mjs'), '--no-open', '--port', String(port)], {
     cwd: APP, stdio: ['ignore', 'pipe', 'pipe'],
     env: {

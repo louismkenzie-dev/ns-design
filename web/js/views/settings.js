@@ -22,9 +22,10 @@ export function openSettings(focus) {
     const src = S.app.sources;
     const job = src.job;
     const running = job?.status === 'running';
-    const missing = src.list.filter((x) => !x.installed).map((x) => x.id);
-    // The design skills are a few text files each: when only those are missing, fetch only those.
-    const onlyNotes = missing.length > 0 && missing.every((x) => ['cook', 'impeccable', 'taste'].includes(x));
+    const wanted = src.list.filter((x) => x.on && !x.installed);
+    const missing = wanted.map((x) => x.id);
+    // Most sources are text from GitHub. When only those are missing, fetch only those.
+    const onlySmall = missing.length > 0 && wanted.every((x) => x.small);
 
     // ----- The engine -----
     const found = d?.engines;
@@ -96,25 +97,34 @@ export function openSettings(focus) {
     ]);
 
     // ----- Sources -----
-    const sources = section('sources', 'Sources', 'What NS Design builds with and learns from. Each is on unless you switch it off, and lives inside NS Design, not in your other projects.', [
-      h('div.srcs', src.list.map((x) => h('div.src',
+    const sourceRow = (x) => h('div.src',
         toggle(x.on, `${x.name} ${x.on ? 'on' : 'off'}`, async (v) => { await saveSettings({ sources: { [x.id]: v } }).catch(oops); paint(); }),
         h('div.grow',
-          h('div.row', { style: { gap: '8px' } }, h('b', x.name), h('span.tag', x.job), x.installed ? h('span.tag.mint', x.version ? `v${String(x.version).replace(/^v/, '')}` : 'Ready') : h('span.tag.warn', 'Not installed')),
+          h('div.row', { style: { gap: '8px' } }, h('b', x.name), h('span.tag', x.job), x.installed ? h('span.tag.mint', x.version ? `v${String(x.version).replace(/^v/, '')}` : 'Ready') : x.on ? h('span.tag.warn', 'Not installed') : null),
           h('p', x.what),
           x.note ? h('p.faint', x.note) : null,
+          x.mind ? h('p.muted', x.mind) : null,
           h('p.faint', h('a', { href: x.url, target: '_blank', rel: 'noreferrer noopener' }, x.url.replace('https://', '')), ` · ${x.licence}`),
         ),
-      ))),
+      );
+    const sources = section('sources', 'Sources', 'What NS Design builds with and learns from. Switch any of them on or off here. They live inside NS Design, not in your other projects.', [
       h('div.row.wrap',
-        h(`button.btn${missing.length ? '.primary' : ''}`, { disabled: running, onclick: async () => { try { S.app.sources = await api.post('/api/sources/install', onlyNotes ? { only: missing } : {}); paint(); } catch (err) { oops(err); } } }, icon('download'), running ? 'Installing' : !missing.length ? 'Check for updates' : onlyNotes ? 'Get the missing ones' : 'Install the sources'),
-        h('span.muted', { style: { fontSize: '12.5px' } }, running ? 'This can take a minute or two and needs the internet.' : onlyNotes ? 'A few small text files from GitHub.' : src.installedAt ? `Last installed ${ago(src.installedAt)}.` : 'About 300 MB, downloaded once from npm and GitHub.'),
+        h(`button.btn${missing.length ? '.primary' : ''}`, { disabled: running, onclick: async () => { try { S.app.sources = await api.post('/api/sources/install', onlySmall ? { only: missing } : {}); paint(); } catch (err) { oops(err); } } }, icon('download'), running ? 'Installing' : !missing.length ? 'Check for updates' : onlySmall ? 'Get the missing ones' : 'Install the sources'),
+        h('span.muted', { style: { fontSize: '12.5px' } }, running ? 'This can take a minute or two and needs the internet.' : onlySmall ? 'Text files from GitHub, under 25 MB in all.' : src.installedAt ? `Last installed ${ago(src.installedAt)}.` : 'About 300 MB, downloaded once from npm and GitHub.'),
       ),
       job ? h('div.stack', { style: { gap: '6px' } }, job.steps.map((st) => h('div.row', { style: { alignItems: 'flex-start' } },
         h(`span.dot${st.status === 'done' ? '.ok' : st.status === 'failed' ? '.bad' : ''}`, { style: { marginTop: '6px', animation: st.status === 'running' ? 'breathe 1.4s infinite' : '' } }),
         h('div.grow', h('div', st.label, st.status === 'running' ? '…' : ''), st.note ? h('div.faint', { style: { fontSize: '12.5px' } }, st.note) : null),
       ))) : null,
       src.stack === 'html' && src.list.find((x) => x.id === 'shadcn')?.on ? h('div.hint', icon('info'), h('div', 'Until shadcn/ui is installed, parts are built as plain HTML and CSS. They still follow your tokens and references.')) : null,
+      ...[
+        ['', 'Builds with and learns from', 'Used in every brand, from reading the board to the finished parts.'],
+        ['pieces', 'Finished pieces it can study', 'When one works the way your reference does, NS Design learns how it moves and builds it again as yours.'],
+        ['next', 'Where to take it next', ''],
+      ].map(([group, title, text]) => h('div.stack', { style: { gap: '8px', marginTop: '6px' } },
+        h('div', h('b', title), text ? h('p.faint', { style: { fontSize: '12.5px' } }, text) : null),
+        h('div.srcs', src.list.filter((x) => (x.group || '') === group).map(sourceRow)),
+      )),
     ]);
 
     // ----- Skill -----

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { APP_DIR, PACK_DIR, NODE } from './config.mjs';
-import { bundleCommand, sideCommand, libraryIndex } from './sources.mjs';
+import { bundleCommand, sideCommand, libraryIndex, libraryList } from './sources.mjs';
 import * as store from './store.mjs';
 import * as T from './tokens.mjs';
 import { demoCss } from './preview.mjs';
@@ -76,7 +76,7 @@ function missingBlock(ctx) {
   return missing.length ? `Not made yet:\n${missing.map((m) => `- ${m}`).join('\n')}` : '';
 }
 
-// ---------- sources: Fontpool, shadcn/ui, Animate UI, Cook, Impeccable, Taste ----------
+// ---------- sources: what each one is read for, and when ----------
 
 /** Is this part (or, with no part, new work) built in React? A part keeps the way it was first built. */
 export function stackOf(ctx, part) {
@@ -95,7 +95,7 @@ function fontsBlock(ctx) {
 }
 
 const MATCHING = 'Then let what they asked for pick one more, if one fits: bolder or louder, `bolder.md`; calmer, `quieter.md`; simpler, `distill.md`; type, `typeset.md`; colour, `colorize.md`; spacing or arrangement, `layout.md`; movement, `animate.md`; more personality, `delight.md`; wording, `clarify.md`.';
-/** Which notes each step reads from the two design skills, and what for. A step that is not listed reads none. */
+/** Which notes each step reads from each source, and what for. A step that is not listed reads none. */
 const IMPECCABLE = {
   takes: '`craft-floor.md`, for the faults to keep out of all three takes.',
   'take-refine': `\`craft-floor.md\`. ${MATCHING}`,
@@ -115,17 +115,54 @@ const TASTE = {
   'screen-refine': '`craft.md` ("Product views", and "Photographs" if the screen shows any).',
 };
 
+// Motion is there for work written in React, so its notes are only read then.
+const MOTION = {
+  component: '`css-or-motion.md`, to choose between plain CSS and Motion for each movement, and `react.md` (`base-ui.md` too, if the part stands on Base UI).',
+  'component-refine': 'only if the change touches movement: `css-or-motion.md` and `react.md`.',
+  screen: '`SKILL.md` ("Performance" and "Design"), if anything on this screen moves.',
+};
+const SUBFRAME = {
+  tokens: '`timing.md`, for the durations and curves.',
+  component: '`feedback.md` for how the part answers a touch, then the one that fits it: something opens or closes, `enter-exit.md`; words or numbers change, `text-and-numbers.md`; it moves by itself, `ambient.md`.',
+  'component-refine': 'only if the change touches movement: `timing.md` and the one that fits the part (`feedback.md`, `enter-exit.md`, `text-and-numbers.md` or `ambient.md`).',
+  screen: '`principles.md`, and `scroll.md` if the screen scrolls.',
+};
+const TRANSITIONS = {
+  component: '`polish.md`, "Polish rules" only, for when a movement should be quick, slow or not there. The values come from this brand\'s own motion tokens, never from that file.',
+  'component-refine': 'only if the change touches movement: `polish.md`, "Polish rules".',
+};
+const NOTES = [['impeccable', 'Impeccable', IMPECCABLE], ['taste', 'Taste', TASTE], ['motion', 'Motion', MOTION], ['subframe', 'Subframe', SUBFRAME], ['transitions', 'Transitions.dev', TRANSITIONS]];
+
 /** The folders of design notes a step reads, so the engine is given those and no others. */
-export const notesFor = (stage, sources) => [
-  IMPECCABLE[stage] && sources.impeccableDir ? { name: 'Impeccable', dir: sources.impeccableDir, read: IMPECCABLE[stage] } : null,
-  TASTE[stage] && sources.tasteDir ? { name: 'Taste', dir: sources.tasteDir, read: TASTE[stage] } : null,
-].filter(Boolean);
+export const notesFor = (stage, sources, react) => NOTES
+  .filter(([id, , steps]) => steps[stage] && sources.texts[id] && (react || id !== 'motion'))
+  .map(([id, name, steps]) => ({ id, name, dir: sources.texts[id], read: steps[stage] }));
+
+const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list.join(''));
+
+const PIECE_STAGES = new Set(['component', 'component-refine', 'screen', 'screen-refine']);
+/** The libraries of finished pieces a step may study. Two are written in React, so they are only offered when the work is. */
+export const piecesFor = (stage, sources, react) => (!PIECE_STAGES.has(stage) ? [] : [...(react ? ['uselayouts', 'brew'] : []), 'tactile', 'transitions'])
+  .filter((id) => sources.texts[id])
+  .map((id) => ({ id, dir: sources.texts[id], ...libraryList(id) }));
+
+/** Is this step writing React? */
+export const writesReact = (stage, ctx) => (STAGES[stage].stack ? STAGES[stage].stack(ctx) : 'html') === 'react' && ctx.sources.stack === 'react';
+
+function piecesBlock(stage, ctx) {
+  const libs = piecesFor(stage, ctx.sources, writesReact(stage, ctx));
+  if (!libs.length) return '';
+  return [
+    `**Finished pieces you may study: ${and(libs.map((l) => l.name))}.** Read \`${PACK_DIR}/method/libraries.md\` and follow it. ${stage.startsWith('screen') ? 'Use them only for something this screen needs that the kit does not have.' : 'Use them for how a thing works and moves, never for how it looks.'} The lists, and where the code is:`,
+    ...libs.map((l) => `- ${l.name}: \`${PACK_DIR}/libraries/${l.id}.json\`, code in \`${l.dir}/${l.file}\`.`),
+  ].join('\n');
+}
 
 function designNotesBlock(stage, ctx) {
-  const notes = notesFor(stage, ctx.sources);
+  const notes = notesFor(stage, ctx.sources, writesReact(stage, ctx));
   if (!notes.length) return '';
   return [
-    `**Design notes to read as well: ${notes.map((n) => n.name).join(' and ')}.** Read these before you start:`,
+    `**Design notes to read as well: ${and(notes.map((n) => n.name))}.** Read these before you start:`,
     ...notes.map((n) => `- ${n.name}, in \`${n.dir}\`: ${n.read}`),
     '',
     'They sharpen your judgement and do not outrank anything. The person\'s own pictures, clips, words and choices come first, then the brand\'s tokens and character, then the method files, then these. They were written for other setups, so pass over any part that has you run a script, open a browser, start a subagent, ask a question, write a file this task does not name, or hand off to another command. If a file they point to is not in the folder, carry on without it.',
@@ -199,6 +236,7 @@ export function buildPrompt(stage, ctx) {
     DIRECTION_BLOCK: directionBlock(ctx),
     FONTS_BLOCK: fontsBlock(ctx),
     DESIGN_NOTES_BLOCK: designNotesBlock(stage, ctx),
+    PIECES_BLOCK: piecesBlock(stage, ctx),
     STACK_BLOCK: '', COOK_BLOCK: '',
     ...(def.vars ? def.vars(ctx) : {}),
   };

@@ -1,0 +1,14 @@
+{
+  "name": "Tactile UI",
+  "by": "Ciprian Titire",
+  "url": "https://tactileui.dev",
+  "file": "<id>.mjs and <id>.css",
+  "pieces": {
+    "compass": "A liquid-damped compass: the card swings past the mark and settles, and the bezel clicks round a degree at a time",
+    "odometer": "A drum counter that carries the way a real one does: the next drum only turns as this one passes nine",
+    "pull-cord": "A lamp that is a switch: pull the cord, it resists, snaps, and the filament warms up",
+    "client-plates": "Logos or names cut into metal plates, screwed or riveted down",
+    "faq-drawer": "Questions as index cards in a drawer: pull one and it lifts out with its answer",
+    "machined-footer": "A page footer made as the bottom panel of a device, with a status lamp and a finish switch"
+  }
+}

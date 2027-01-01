@@ -10,6 +10,8 @@ Read what exists for this part: `components/{{PART_ID}}/spec.md`, {{PART_FILES}}
 
 {{STACK_BLOCK}}
 
+{{PIECES_BLOCK}}
+
 {{ASK}} Update the spec if the design changed. Keep everything they did not mention. Then run the compare loop again and update `components/{{PART_ID}}/review.md`.
 
 {{COOK_BLOCK}}

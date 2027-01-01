@@ -1,5 +1,17 @@
 # Changes
 
+## 0.4.0
+
+- Six more sources, each with its own switch in Settings:
+  - **useLayouts**, **Motion Brew** and **Tactile UI** are finished pieces that work well. When one moves the way your reference does, it is studied and built again as part of your brand.
+  - **Transitions.dev** does the same for the small moments between states. It starts switched off, because its free licence does not cover a kit you sell or give away. Settings explains.
+  - **Motion**'s own notes on when and how to animate, for the library parts already run on.
+  - **Subframe**: short motion notes, and a `SUBFRAME.md` and theme file in each export for taking your brand into your own Subframe account.
+- Exports have a `LICENCES.md` when a part was built on other people's work, naming whose, and what their licences ask.
+- A badly formed web address no longer stops the app.
+- Opening a second copy while one is running now gives the right address for the second.
+- If you are updating: open Settings, Sources, and press "Get the missing ones". It is under 25 MB.
+
 ## 0.3.0
 
 - Two more sources, each with its own switch in Settings. **Impeccable**, by Paul Bakaus, brings playbooks for type, colour, layout, motion and polish, and picks the one that fits when you ask for a change such as bolder or quieter. **Taste**, by Leon Lin, is an eye for composition and words: it helps read your taste from the board, then guides the takes, the voice and the screens.

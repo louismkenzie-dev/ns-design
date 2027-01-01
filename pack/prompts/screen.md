@@ -15,6 +15,8 @@ Then read the brand:
 
 {{STACK_BLOCK}}
 
+{{PIECES_BLOCK}}
+
 {{SCREEN_FILES}}
 - {{FRAME_RULE}}
 - Use the parts exactly as their demo pages do. If the screen needs something the kit does not have, build it in the screen's own styles with tokens, and name it in your note as a part to extract later. Do not restyle a kit part inside the screen.
